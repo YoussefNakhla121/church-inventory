@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { getItems, getItemsAvailability } from '../../api/items';
@@ -39,6 +39,7 @@ export default function NewRequest() {
   const [catalogItems, setCatalogItems] = useState([]);
   const [selectedItems, setSelectedItems] = useState({}); // { item_id: quantity }
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('');
   const [gradeGroups, setGradeGroups] = useState([]);
 
   // Lightbox state
@@ -332,6 +333,23 @@ export default function NewRequest() {
     setEndTime(`${date}T${hour}:00`);
   };
 
+  const categories = useMemo(() => {
+    const cats = catalogItems.map((i) => i.category).filter(Boolean);
+    return [...new Set(cats)];
+  }, [catalogItems]);
+
+  const filteredCatalogItems = useMemo(() => {
+    const searchLower = searchQuery.toLowerCase();
+    return catalogItems.filter((item) => {
+      const matchSearch =
+        item.name.toLowerCase().includes(searchLower) ||
+        (item.description && item.description.toLowerCase().includes(searchLower)) ||
+        (item.category && item.category.toLowerCase().includes(searchLower));
+      const matchCat = !selectedCategory || item.category === selectedCategory;
+      return matchSearch && matchCat;
+    });
+  }, [catalogItems, searchQuery, selectedCategory]);
+
   // Gather details of items that are selected
   const getSelectedItemsDetails = () => {
     return Object.entries(selectedItems).map(([id, qty]) => {
@@ -514,6 +532,20 @@ export default function NewRequest() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
+                <select
+                  className={styles.categorySelect}
+                  value={selectedCategory}
+                  onChange={(e) => setSelectedCategory(e.target.value)}
+                  aria-label="Filter by category"
+                >
+                  <option value="">All Categories</option>
+                  {categories.map((cat) => (
+                    <option key={cat} value={cat}>{cat}</option>
+                  ))}
+                </select>
+                <span className={styles.countLabel}>
+                  {filteredCatalogItems.length} item{filteredCatalogItems.length !== 1 ? 's' : ''}
+                </span>
               </div>
 
               <div className={styles.itemsGrid}>
@@ -521,22 +553,12 @@ export default function NewRequest() {
                   <div className={styles.emptyGrid}>
                     <p>No active items found in the inventory database.</p>
                   </div>
-                ) : (() => {
-                  const filteredItems = catalogItems.filter((item) => {
-                    const searchLower = searchQuery.toLowerCase();
-                    return (
-                      item.name.toLowerCase().includes(searchLower) ||
-                      (item.description && item.description.toLowerCase().includes(searchLower)) ||
-                      (item.category && item.category.toLowerCase().includes(searchLower))
-                    );
-                  });
-
-                  return filteredItems.length === 0 ? (
-                    <div className={styles.emptyGrid}>
-                      <p>No items match your search. Try a different keyword.</p>
-                    </div>
-                  ) : (
-                    filteredItems.map((item) => {
+                ) : filteredCatalogItems.length === 0 ? (
+                  <div className={styles.emptyGrid}>
+                    <p>No items match your search or category filter.</p>
+                  </div>
+                ) : (
+                  filteredCatalogItems.map((item) => {
                       const selectedQty = selectedItems[item.id] || 0;
                       return (
                         <div key={item.id} className={`${styles.itemCard} ${selectedQty > 0 ? styles.itemCardSelected : ''}`}>
@@ -590,8 +612,7 @@ export default function NewRequest() {
                         </div>
                       );
                     })
-                  );
-                })()}
+                )}
               </div>
 
               <div className={`${styles.actions} ${styles.stickyActions}`}>

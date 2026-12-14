@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { getItems, getItemsAll, deactivateItem, reactivateItem } from '../../api/items';
 import ItemCard from '../../components/ItemCard';
@@ -10,6 +10,8 @@ export default function ItemManagement() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [showInactive, setShowInactive] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('');
 
   // Undo/status change tracking state
   const [successMsg, setSuccessMsg] = useState(null);
@@ -66,6 +68,23 @@ export default function ItemManagement() {
     }
   };
 
+  const categories = useMemo(() => {
+    const cats = items.map((i) => i.category).filter(Boolean);
+    return [...new Set(cats)];
+  }, [items]);
+
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.toLowerCase();
+    return items.filter((item) => {
+      const matchSearch =
+        item.name.toLowerCase().includes(q) ||
+        (item.description && item.description.toLowerCase().includes(q)) ||
+        (item.category && item.category.toLowerCase().includes(q));
+      const matchCat = !selectedCategory || item.category === selectedCategory;
+      return matchSearch && matchCat;
+    });
+  }, [items, searchQuery, selectedCategory]);
+
   if (loading) {
     return (
       <div className={styles.loading}>
@@ -107,14 +126,43 @@ export default function ItemManagement() {
 
       {error && <div className={styles.error}>{error}</div>}
 
+      <div className={styles.filterBar}>
+        <input
+          type="text"
+          className={styles.searchInput}
+          placeholder="🔍 Search by name, category, or description..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+        />
+        <select
+          className={styles.categorySelect}
+          value={selectedCategory}
+          onChange={(e) => setSelectedCategory(e.target.value)}
+          aria-label="Filter by category"
+        >
+          <option value="">All Categories</option>
+          {categories.map((cat) => (
+            <option key={cat} value={cat}>{cat}</option>
+          ))}
+        </select>
+        <span className={styles.countLabel}>
+          {filteredItems.length} item{filteredItems.length !== 1 ? 's' : ''}
+        </span>
+      </div>
+
       {items.length === 0 ? (
         <div className={styles.noItems}>
           <h3>No items found.</h3>
           <p>Click "Add New Item" to create your first item entry.</p>
         </div>
+      ) : filteredItems.length === 0 ? (
+        <div className={styles.noItems}>
+          <h3>No items match your filters.</h3>
+          <p>Try clearing your search query or selecting a different category.</p>
+        </div>
       ) : (
         <div className={styles.grid}>
-          {items.map((item) => (
+          {filteredItems.map((item) => (
             <ItemCard
               key={item.id}
               item={item}
