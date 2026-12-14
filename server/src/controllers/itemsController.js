@@ -257,10 +257,26 @@ const getItemConditionHistory = async (req, res) => {
   }
 };
 
+const uploadItemPhoto = async (file) => {
+  if (!file) return null;
+  const ext = file.originalname.split('.').pop();
+  const filename = `${uuidv4()}.${ext}`;
+  return uploadToStorage(file.buffer, filename, file.mimetype);
+};
+
+const cleanupOldPhoto = async (oldPhoto) => {
+  if (!oldPhoto) return;
+  try {
+    await removeFromStorage(oldPhoto);
+  } catch (storageError) {
+    console.error('Failed to remove replaced item photo:', storageError);
+  }
+};
+
 /**
  * POST /api/items
  * Manager only. Creates a new item.
- * Accepts an optional multipart 'photo' file.
+ * Accepts optional multipart 'photo' and 'photo_2' files.
  */
 const createItem = async (req, res) => {
   try {
@@ -268,13 +284,13 @@ const createItem = async (req, res) => {
 
     const { qty, priceValue } = validateItemInput({ name, total_quantity, price });
 
-    let photo_url = null;
+    const photoFile = req.files?.photo?.[0] || req.file;
+    const photoFile2 = req.files?.photo_2?.[0];
 
-    if (req.file) {
-      const ext = req.file.originalname.split('.').pop();
-      const filename = `${uuidv4()}.${ext}`;
-      photo_url = await uploadToStorage(req.file.buffer, filename, req.file.mimetype);
-    }
+    const [photo_url, photo_url_2] = await Promise.all([
+      uploadItemPhoto(photoFile),
+      uploadItemPhoto(photoFile2),
+    ]);
 
     const data = await insertItem({
       name,
@@ -283,6 +299,7 @@ const createItem = async (req, res) => {
       category,
       price: priceValue,
       photo_url,
+      photo_url_2,
     });
 
     return res.status(201).json(withPhotoUrl(data));
@@ -296,7 +313,7 @@ const createItem = async (req, res) => {
 /**
  * PATCH /api/items/:id
  * Manager only. Updates any item fields.
- * Accepts an optional new 'photo' file.
+ * Accepts optional new 'photo' and 'photo_2' files, or 'remove_photo' / 'remove_photo_2' flags.
  */
 const updateItem = async (req, res) => {
   try {
@@ -306,7 +323,7 @@ const updateItem = async (req, res) => {
     // Verify item exists
     const { data: existing, error: lookupError } = await supabase
       .from('items')
-      .select('id, photo_url')
+      .select('id, photo_url, photo_url_2')
       .eq('id', id)
       .maybeSingle();
 
@@ -314,7 +331,7 @@ const updateItem = async (req, res) => {
     if (!existing) return res.status(404).json({ error: 'Item not found' });
 
     const updates = {};
-    let replacedPhoto = false;
+    const oldPhotosToRemove = [];
 
     if (name !== undefined) updates.name = name;
     if (description !== undefined) updates.description = description;
@@ -336,11 +353,25 @@ const updateItem = async (req, res) => {
       updates.price = priceValue;
     }
 
-    if (req.file) {
-      const ext = req.file.originalname.split('.').pop();
-      const filename = `${uuidv4()}.${ext}`;
-      updates.photo_url = await uploadToStorage(req.file.buffer, filename, req.file.mimetype);
-      replacedPhoto = true;
+    const photoFile = req.files?.photo?.[0] || req.file;
+    const photoFile2 = req.files?.photo_2?.[0];
+    const removePhoto = req.body.remove_photo === 'true' || req.body.remove_photo === true;
+    const removePhoto2 = req.body.remove_photo_2 === 'true' || req.body.remove_photo_2 === true;
+
+    if (photoFile) {
+      updates.photo_url = await uploadItemPhoto(photoFile);
+      if (existing.photo_url) oldPhotosToRemove.push(existing.photo_url);
+    } else if (removePhoto) {
+      updates.photo_url = null;
+      if (existing.photo_url) oldPhotosToRemove.push(existing.photo_url);
+    }
+
+    if (photoFile2) {
+      updates.photo_url_2 = await uploadItemPhoto(photoFile2);
+      if (existing.photo_url_2) oldPhotosToRemove.push(existing.photo_url_2);
+    } else if (removePhoto2) {
+      updates.photo_url_2 = null;
+      if (existing.photo_url_2) oldPhotosToRemove.push(existing.photo_url_2);
     }
 
     if (Object.keys(updates).length === 0) {
@@ -357,14 +388,7 @@ const updateItem = async (req, res) => {
     if (error) return res.status(500).json({ error: error.message });
 
     await Promise.all([invalidateItems(), invalidateAvailability()]);
-
-    if (replacedPhoto && existing.photo_url) {
-      try {
-        await removeFromStorage(existing.photo_url);
-      } catch (storageError) {
-        console.error('Failed to remove replaced item photo:', storageError);
-      }
-    }
+    await Promise.all(oldPhotosToRemove.map(cleanupOldPhoto));
 
     return res.status(200).json(withPhotoUrl(data));
   } catch (err) {

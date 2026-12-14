@@ -86,7 +86,7 @@ export default function CommentThread({ requestId }) {
                     {new Date(comment.created_at).toLocaleString()}
                   </span>
                 </div>
-                <p className={styles.body}>{comment.body}</p>
+                <p className={styles.body} dir="auto">{comment.body}</p>
               </div>
             );
           })
@@ -96,6 +96,7 @@ export default function CommentThread({ requestId }) {
 
       <form onSubmit={handleSubmit} className={styles.form}>
         <textarea
+          dir="auto"
           className={styles.textarea}
           value={newComment}
           onChange={(e) => setNewComment(e.target.value)}

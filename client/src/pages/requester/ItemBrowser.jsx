@@ -13,7 +13,7 @@ export default function ItemBrowser() {
   const [error, setError] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
-  const [lightbox, setLightbox] = useState({ isOpen: false, src: '', alt: '' });
+  const [lightbox, setLightbox] = useState({ isOpen: false, images: [], initialIndex: 0, alt: '' });
 
   useEffect(() => {
     const fetchItems = async () => {
@@ -83,19 +83,21 @@ export default function ItemBrowser() {
       <div className={styles.controls}>
         <input
           type="text"
+          dir="auto"
           className={styles.searchInput}
           placeholder="🔍  Search by name or description..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
         />
         <select
+          dir="auto"
           className={styles.categorySelect}
           value={selectedCategory}
           onChange={(e) => setSelectedCategory(e.target.value)}
         >
           <option value="">All Categories</option>
           {categories.map(cat => (
-            <option key={cat} value={cat}>{cat}</option>
+            <option key={cat} value={cat} dir="auto">{cat}</option>
           ))}
         </select>
         <span className={styles.countLabel}>
@@ -115,17 +117,20 @@ export default function ItemBrowser() {
             <ItemCard
               key={item.id}
               item={item}
-              onPhotoClick={() => setLightbox({ isOpen: true, src: item.photo_url, alt: item.name })}
+              onPhotoClick={(index, photos) =>
+                setLightbox({ isOpen: true, images: photos, initialIndex: index, alt: item.name })
+              }
             />
           ))
         )}
       </div>
 
       <ImageLightbox
-        src={lightbox.src}
+        images={lightbox.images}
+        initialIndex={lightbox.initialIndex}
         alt={lightbox.alt}
         isOpen={lightbox.isOpen}
-        onClose={() => setLightbox({ isOpen: false, src: '', alt: '' })}
+        onClose={() => setLightbox({ isOpen: false, images: [], initialIndex: 0, alt: '' })}
       />
     </div>
   );

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { register, getGradeGroups } from '../../api/auth';
+import PasswordInput from '../../components/PasswordInput';
 import styles from './Login.module.css';
 
 export default function Register() {
@@ -81,7 +82,7 @@ export default function Register() {
             </div>
             <div className={styles.inputGroup}>
               <label className={styles.label} htmlFor="password">Password</label>
-              <input id="password" type="password" className={styles.input} value={password}
+              <PasswordInput id="password" className={styles.input} value={password}
                 onChange={(e) => setPassword(e.target.value)} placeholder="Min. 6 characters"
                 required disabled={loading} autoComplete="new-password" />
             </div>

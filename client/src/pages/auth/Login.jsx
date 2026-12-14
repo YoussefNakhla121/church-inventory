@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { login as loginApi } from '../../api/auth';
+import PasswordInput from '../../components/PasswordInput';
 import styles from './Login.module.css';
 
 export default function Login() {
@@ -70,7 +71,7 @@ export default function Login() {
             </div>
             <div className={styles.inputGroup}>
               <label className={styles.label} htmlFor="password">Password</label>
-              <input id="password" type="password" className={styles.input} value={password}
+              <PasswordInput id="password" className={styles.input} value={password}
                 onChange={(e) => setPassword(e.target.value)} placeholder="••••••••"
                 required disabled={loading} autoComplete="current-password" />
             </div>

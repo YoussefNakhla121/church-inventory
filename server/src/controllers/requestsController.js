@@ -26,7 +26,11 @@ const expandRequestPhotos = (request) => ({
   request_items: (request.request_items || []).map((requestItem) => ({
     ...requestItem,
     items: requestItem.items
-      ? { ...requestItem.items, photo_url: photoUrl(requestItem.items.photo_url) }
+      ? {
+          ...requestItem.items,
+          photo_url: photoUrl(requestItem.items.photo_url),
+          photo_url_2: photoUrl(requestItem.items.photo_url_2),
+        }
       : requestItem.items,
   })),
 });
@@ -180,7 +184,8 @@ const getMyRequests = async (req, res) => {
           items (
             id,
             name,
-            photo_url
+            photo_url,
+            photo_url_2
           )
         )
       `, { count: 'exact' })
@@ -304,7 +309,8 @@ const getAllRequests = async (req, res) => {
           items (
             id,
             name,
-            photo_url
+            photo_url,
+            photo_url_2
           )
         )
       `, { count: 'exact' })
@@ -382,7 +388,8 @@ const getRequestById = async (req, res) => {
           items (
             id,
             name,
-            photo_url
+            photo_url,
+            photo_url_2
           )
         )${requesterSelect}
       `)

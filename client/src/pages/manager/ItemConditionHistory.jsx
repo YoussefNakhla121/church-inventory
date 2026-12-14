@@ -67,7 +67,7 @@ export default function ItemConditionHistory() {
 
       <div className={styles.header}>
         <h1 className={styles.title}>Condition History</h1>
-        <h3 className={styles.subtitle} style={{ color: '#4f46e5', fontWeight: 700, fontSize: '1.25rem' }}>
+        <h3 className={styles.subtitle} dir="auto" style={{ color: '#4f46e5', fontWeight: 700, fontSize: '1.25rem' }}>
           {itemName}
         </h3>
         <p className={styles.subtitle}>
@@ -107,7 +107,7 @@ export default function ItemConditionHistory() {
 
                 <div className={styles.cardBody}>
                   {report.notes ? (
-                    <p className={styles.notes}>&ldquo;{report.notes}&rdquo;</p>
+                    <p className={styles.notes} dir="auto">&ldquo;{report.notes}&rdquo;</p>
                   ) : (
                     <p className={styles.notes} style={{ color: '#9ca3af', borderLeftColor: '#e5e7eb' }}>
                       No assessment details provided.

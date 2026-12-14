@@ -142,7 +142,7 @@ export default function MyRequests() {
                     <div className={styles.itemsTags}>
                       {reqItems.map((ri) => (
                         <span key={ri.id} className={styles.itemTag}>
-                          📦 {ri.items?.name || 'Item'}
+                          📦 <bdi dir="auto">{ri.items?.name || 'Item'}</bdi>
                           <span className={styles.itemQty}>x{ri.quantity_requested}</span>
                         </span>
                       ))}
@@ -152,7 +152,7 @@ export default function MyRequests() {
                   {request.notes && (
                     <div style={{ marginTop: '0.25rem' }}>
                       <span className={styles.itemLabel}>Notes</span>
-                      <p className={styles.notes}>{request.notes}</p>
+                      <p className={styles.notes} dir="auto">{request.notes}</p>
                     </div>
                   )}
 

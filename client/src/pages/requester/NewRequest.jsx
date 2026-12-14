@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { getItems, getItemsAvailability } from '../../api/items';
 import { createRequest } from '../../api/requests';
 import { getGradeGroups } from '../../api/auth';
 import ImageLightbox from '../../components/ImageLightbox';
+import ItemPhotoCarousel from '../../components/ItemPhotoCarousel';
 import styles from './NewRequest.module.css';
 
 const formatLocalDateString = (value) => {
@@ -38,10 +39,11 @@ export default function NewRequest() {
   const [catalogItems, setCatalogItems] = useState([]);
   const [selectedItems, setSelectedItems] = useState({}); // { item_id: quantity }
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('');
   const [gradeGroups, setGradeGroups] = useState([]);
 
   // Lightbox state
-  const [lightbox, setLightbox] = useState({ isOpen: false, src: '', alt: '' });
+  const [lightbox, setLightbox] = useState({ isOpen: false, images: [], initialIndex: 0, alt: '' });
   
   // UI States
   const [loading, setLoading] = useState(false);
@@ -61,6 +63,11 @@ export default function NewRequest() {
 
     fetchGradeGroups();
   }, []);
+
+  const goToStep = (nextStep) => {
+    setStep(nextStep);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   // Validate dates for step 1
   const validateDates = () => {
@@ -157,7 +164,7 @@ export default function NewRequest() {
       });
       setSelectedItems(updatedSelections);
 
-      setStep(2);
+      goToStep(2);
     } catch (err) {
       console.error('Failed to load items availability:', err);
       setError('Failed to fetch item availabilities. Please try again.');
@@ -189,19 +196,19 @@ export default function NewRequest() {
       return;
     }
     setError(null);
-    setStep(3);
+    goToStep(3);
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!validateDates()) {
-      setStep(1);
+      goToStep(1);
       return;
     }
     const hasItems = Object.keys(selectedItems).length > 0;
     if (!hasItems) {
       setError('Please select at least one item.');
-      setStep(2);
+      goToStep(2);
       return;
     }
 
@@ -331,6 +338,23 @@ export default function NewRequest() {
     setEndTime(`${date}T${hour}:00`);
   };
 
+  const categories = useMemo(() => {
+    const cats = catalogItems.map((i) => i.category).filter(Boolean);
+    return [...new Set(cats)];
+  }, [catalogItems]);
+
+  const filteredCatalogItems = useMemo(() => {
+    const searchLower = searchQuery.toLowerCase();
+    return catalogItems.filter((item) => {
+      const matchSearch =
+        item.name.toLowerCase().includes(searchLower) ||
+        (item.description && item.description.toLowerCase().includes(searchLower)) ||
+        (item.category && item.category.toLowerCase().includes(searchLower));
+      const matchCat = !selectedCategory || item.category === selectedCategory;
+      return matchSearch && matchCat;
+    });
+  }, [catalogItems, searchQuery, selectedCategory]);
+
   // Gather details of items that are selected
   const getSelectedItemsDetails = () => {
     return Object.entries(selectedItems).map(([id, qty]) => {
@@ -340,7 +364,8 @@ export default function NewRequest() {
         qty,
         name: item?.name || 'Unknown Item',
         category: item?.category,
-        photo_url: item?.photo_url
+        photo_url: item?.photo_url,
+        photo_url_2: item?.photo_url_2
       };
     });
   };
@@ -388,7 +413,7 @@ export default function NewRequest() {
           <ul className={styles.conflictList}>
             {conflicts.map((conflict, idx) => (
               <li key={conflict.item_id || idx} className={styles.conflictItem}>
-                <span className={styles.conflictItemName}>{conflict.item_name}</span>
+                <span className={styles.conflictItemName} dir="auto">{conflict.item_name}</span>
                 <span className={styles.conflictDetails}>
                   <span>Requested: <strong>{conflict.requested}</strong></span>
                   <span>Available: <strong style={{ color: 'var(--error)' }}>{conflict.available_in_window}</strong></span>
@@ -397,7 +422,7 @@ export default function NewRequest() {
               </li>
             ))}
           </ul>
-          <button onClick={() => setStep(2)} className={styles.adjustBtn}>
+          <button type="button" onClick={() => goToStep(2)} className={styles.adjustBtn}>
             ← Go Back to Adjust Quantities
           </button>
         </div>
@@ -507,11 +532,27 @@ export default function NewRequest() {
               <div className={styles.searchBarContainer}>
                 <input
                   type="text"
+                  dir="auto"
                   placeholder="🔍 Search items by name, category, or description..."
                   className={styles.searchInput}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
+                <select
+                  dir="auto"
+                  className={styles.categorySelect}
+                  value={selectedCategory}
+                  onChange={(e) => setSelectedCategory(e.target.value)}
+                  aria-label="Filter by category"
+                >
+                  <option value="">All Categories</option>
+                  {categories.map((cat) => (
+                    <option key={cat} value={cat} dir="auto">{cat}</option>
+                  ))}
+                </select>
+                <span className={styles.countLabel}>
+                  {filteredCatalogItems.length} item{filteredCatalogItems.length !== 1 ? 's' : ''}
+                </span>
               </div>
 
               <div className={styles.itemsGrid}>
@@ -519,44 +560,34 @@ export default function NewRequest() {
                   <div className={styles.emptyGrid}>
                     <p>No active items found in the inventory database.</p>
                   </div>
-                ) : (() => {
-                  const filteredItems = catalogItems.filter((item) => {
-                    const searchLower = searchQuery.toLowerCase();
-                    return (
-                      item.name.toLowerCase().includes(searchLower) ||
-                      (item.description && item.description.toLowerCase().includes(searchLower)) ||
-                      (item.category && item.category.toLowerCase().includes(searchLower))
-                    );
-                  });
-
-                  return filteredItems.length === 0 ? (
-                    <div className={styles.emptyGrid}>
-                      <p>No items match your search. Try a different keyword.</p>
-                    </div>
-                  ) : (
-                    filteredItems.map((item) => {
+                ) : filteredCatalogItems.length === 0 ? (
+                  <div className={styles.emptyGrid}>
+                    <p>No items match your search or category filter.</p>
+                  </div>
+                ) : (
+                  filteredCatalogItems.map((item) => {
                       const selectedQty = selectedItems[item.id] || 0;
                       return (
                         <div key={item.id} className={`${styles.itemCard} ${selectedQty > 0 ? styles.itemCardSelected : ''}`}>
                           <div className={styles.itemImageContainer}>
-                            {item.photo_url ? (
-                              <img
-                                src={item.photo_url}
-                                alt={item.name}
-                                loading="lazy"
-                                decoding="async"
-                                className={styles.itemImage}
-                                onClick={() => setLightbox({ isOpen: true, src: item.photo_url, alt: item.name })}
-                                style={{ cursor: 'zoom-in' }}
-                              />
-                            ) : (
-                              <div className={styles.itemPlaceholder}>📦</div>
-                            )}
+                            <ItemPhotoCarousel
+                              photos={[item.photo_url, item.photo_url_2]}
+                              alt={item.name}
+                              imageClassName={styles.itemImage}
+                              onPhotoClick={(index, photos) =>
+                                setLightbox({ isOpen: true, images: photos, initialIndex: index, alt: item.name })
+                              }
+                              placeholder={<div className={styles.itemPlaceholder}>📦</div>}
+                            />
                           </div>
                           <div className={styles.itemInfo}>
-                            {item.category && <span className={styles.categoryChip}>{item.category}</span>}
-                            <h4 className={styles.itemNameText}>{item.name}</h4>
-                            <p className={styles.itemDescriptionText}>{item.description || 'No description.'}</p>
+                            {item.category && (
+                              <div className={styles.categoryRow} dir="auto">
+                                <span className={styles.categoryChip}>{item.category}</span>
+                              </div>
+                            )}
+                            <h4 className={styles.itemNameText} dir="auto">{item.name}</h4>
+                            <p className={styles.itemDescriptionText} dir="auto">{item.description || 'No description.'}</p>
                             
                             <div className={styles.availabilityRow}>
                               <span className={styles.availText}>Available:</span>
@@ -592,14 +623,13 @@ export default function NewRequest() {
                         </div>
                       );
                     })
-                  );
-                })()}
+                )}
               </div>
 
               <div className={`${styles.actions} ${styles.stickyActions}`}>
                 <button
                   type="button"
-                  onClick={() => setStep(1)}
+                  onClick={() => goToStep(1)}
                   className={styles.cancelBtn}
                 >
                   ← Back to Dates
@@ -610,7 +640,7 @@ export default function NewRequest() {
                   className={styles.submitBtn}
                   disabled={stepItems.length === 0}
                 >
-                  Next: Review details →
+                  Next: Review{stepItems.length > 0 ? ` (${stepItems.length})` : ''} →
                 </button>
               </div>
             </div>
@@ -631,7 +661,7 @@ export default function NewRequest() {
                     <span>End:</span>
                     <strong>{formatDateTime(endTime)}</strong>
                   </div>
-                  <button type="button" onClick={() => setStep(1)} className={styles.changeBtn}>
+                  <button type="button" onClick={() => goToStep(1)} className={styles.changeBtn}>
                     Change Dates
                   </button>
                 </div>
@@ -641,20 +671,20 @@ export default function NewRequest() {
                   <div className={styles.reviewItemsList}>
                     {stepItems.map((item) => (
                       <div key={item.id} className={styles.reviewItemRow}>
-                        <span>{item.name}</span>
+                        <span dir="auto">{item.name}</span>
                         <strong>Qty: {item.qty}</strong>
                       </div>
                     ))}
                   </div>
-                  <button type="button" onClick={() => setStep(2)} className={styles.changeBtn}>
+                  <button type="button" onClick={() => goToStep(2)} className={styles.changeBtn}>
                     Change Items
                   </button>
                 </div>
               </div>
 
-              <div className={styles.inputGroup} style={{ marginTop: '1rem' }}>
-                <label className={styles.label}>Grade Group {user?.role === 'manager' && <span style={{ color: 'var(--error)' }}>*</span>}</label>
-                {user?.role === 'manager' ? (
+              {user?.role === 'manager' && (
+                <div className={styles.inputGroup} style={{ marginTop: '1rem' }}>
+                  <label className={styles.label}>Grade Group <span style={{ color: 'var(--error)' }}>*</span></label>
                   <select
                     className={styles.input}
                     value={gradegroup}
@@ -667,12 +697,13 @@ export default function NewRequest() {
                       <option key={group} value={group}>{group}</option>
                     ))}
                   </select>
-                ) : null}
-              </div>
+                </div>
+              )}
 
               <div className={styles.inputGroup} style={{ marginTop: '1rem' }}>
                 <label className={styles.label}>Notes / Special Requests (Optional)</label>
                 <textarea
+                  dir="auto"
                   className={styles.textarea}
                   placeholder="Tell us about the event or any special requirements..."
                   value={notes}
@@ -683,7 +714,7 @@ export default function NewRequest() {
               <div className={styles.actions}>
                 <button
                   type="button"
-                  onClick={() => setStep(2)}
+                  onClick={() => goToStep(2)}
                   className={styles.cancelBtn}
                 >
                   ← Back to Items
@@ -701,10 +732,11 @@ export default function NewRequest() {
       )}
 
       <ImageLightbox
-        src={lightbox.src}
+        images={lightbox.images}
+        initialIndex={lightbox.initialIndex}
         alt={lightbox.alt}
         isOpen={lightbox.isOpen}
-        onClose={() => setLightbox({ isOpen: false, src: '', alt: '' })}
+        onClose={() => setLightbox({ isOpen: false, images: [], initialIndex: 0, alt: '' })}
       />
     </div>
   );

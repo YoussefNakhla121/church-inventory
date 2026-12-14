@@ -103,6 +103,19 @@
   box-shadow: 0 0 0 2px var(--primary-glow);
 }
 
+.photoGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1.25rem;
+}
+
+.photoPreviewBox {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
 .photoPreview {
   width: 120px;
   height: 120px;
@@ -110,6 +123,23 @@
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
   margin-top: 0.5rem;
+}
+
+.removePhotoBtn {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--error);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.3rem 0.65rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.removePhotoBtn:hover:not(:disabled) {
+  background: var(--error-light);
+  border-color: rgba(239, 68, 68, 0.35);
 }
 
 .compressionNote {
@@ -182,4 +212,35 @@
   text-align: center;
   border: 1px solid rgba(239, 68, 68, 0.2);
   font-size: 0.9rem;
+}
+
+@media (max-width: 768px) {
+  .container {
+    padding: 1rem 0.85rem;
+    gap: 1.25rem;
+  }
+
+  .title {
+    font-size: 1.65rem;
+  }
+
+  .card {
+    padding: 1.15rem;
+  }
+
+  .input,
+  .textarea {
+    font-size: 16px;
+  }
+
+  .actions {
+    flex-direction: column-reverse;
+    gap: 0.65rem;
+  }
+
+  .submitBtn,
+  .cancelBtn {
+    width: 100%;
+    min-height: 44px;
+  }
 }

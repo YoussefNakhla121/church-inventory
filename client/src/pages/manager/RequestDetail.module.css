@@ -135,12 +135,35 @@
   border: 1px solid var(--border);
 }
 
+.itemThumbWrapper {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  cursor: zoom-in;
+}
+
 .itemImage {
   width: 48px;
   height: 48px;
   object-fit: cover;
   border-radius: 6px;
   border: 1px solid var(--border);
+  display: block;
+}
+
+.itemPhotoBadge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1;
+  padding: 0.15rem 0.3rem;
+  border-radius: 999px;
+  border: 1.5px solid #ffffff;
 }
 
 .itemPlaceholder {

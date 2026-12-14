@@ -4,6 +4,7 @@ import { getRequestById, updateRequestStatus } from '../../api/requests';
 import { getConditionReports } from '../../api/conditionReports';
 import RequestStatusBadge from '../../components/RequestStatusBadge';
 import CommentThread from '../../components/CommentThread';
+import ImageLightbox from '../../components/ImageLightbox';
 import styles from './RequestDetail.module.css';
 
 export default function RequestDetail() {
@@ -14,6 +15,7 @@ export default function RequestDetail() {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [lightbox, setLightbox] = useState({ isOpen: false, images: [], initialIndex: 0, alt: '' });
 
   const fetchRequestDetail = async () => {
     try {
@@ -148,32 +150,51 @@ export default function RequestDetail() {
           <div className={styles.card}>
             <h3 className={styles.sectionTitle}>Requested Items</h3>
             <div className={styles.itemsList}>
-              {reqItems.map((ri) => (
-                <div key={ri.id} className={styles.itemRow}>
-                  {ri.items?.photo_url ? (
-                    <img
-                      src={ri.items.photo_url}
-                      alt={ri.items.name}
-                      loading="lazy"
-                      decoding="async"
-                      className={styles.itemImage}
-                    />
-                  ) : (
-                    <div className={styles.itemPlaceholder}>📦</div>
-                  )}
-                  <div>
-                    <span className={styles.itemName}>
-                      {ri.items?.name || 'Item'}
-                    </span>
-                    <span style={{ display: 'block', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                      ID: {ri.items?.id}
+              {reqItems.map((ri) => {
+                const itemPhotos = [ri.items?.photo_url, ri.items?.photo_url_2].filter(Boolean);
+                return (
+                  <div key={ri.id} className={styles.itemRow}>
+                    {itemPhotos.length > 0 ? (
+                      <div
+                        className={styles.itemThumbWrapper}
+                        onClick={() =>
+                          setLightbox({
+                            isOpen: true,
+                            images: itemPhotos,
+                            initialIndex: 0,
+                            alt: ri.items?.name || 'Item',
+                          })
+                        }
+                        title={itemPhotos.length > 1 ? 'Click to view both photos' : 'Click to zoom'}
+                      >
+                        <img
+                          src={itemPhotos[0]}
+                          alt={ri.items?.name || 'Item'}
+                          loading="lazy"
+                          decoding="async"
+                          className={styles.itemImage}
+                        />
+                        {itemPhotos.length > 1 && (
+                          <span className={styles.itemPhotoBadge}>+{itemPhotos.length - 1}</span>
+                        )}
+                      </div>
+                    ) : (
+                      <div className={styles.itemPlaceholder}>📦</div>
+                    )}
+                    <div>
+                      <span className={styles.itemName} dir="auto">
+                        {ri.items?.name || 'Item'}
+                      </span>
+                      <span style={{ display: 'block', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                        ID: {ri.items?.id}
+                      </span>
+                    </div>
+                    <span className={styles.itemQty}>
+                      Qty: {ri.quantity_requested}
                     </span>
                   </div>
-                  <span className={styles.itemQty}>
-                    Qty: {ri.quantity_requested}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
@@ -226,7 +247,7 @@ export default function RequestDetail() {
           {request.notes && (
             <div className={styles.card}>
               <h3 className={styles.sectionTitle}>Request Notes</h3>
-              <p className={styles.notes}>{request.notes}</p>
+              <p className={styles.notes} dir="auto">{request.notes}</p>
             </div>
           )}
 
@@ -279,14 +300,14 @@ export default function RequestDetail() {
                         return (
                           <div key={rep.id} className={styles.reportItem}>
                             <div className={styles.reportItemHeader}>
-                              <span className={styles.reportItemName}>
+                              <span className={styles.reportItemName} dir="auto">
                                 {itemObj?.name || 'Item'}
                               </span>
                               <span className={`${styles.conditionBadge} ${condStyle}`}>
                                 {rep.condition}
                               </span>
                             </div>
-                            {rep.notes && <p className={styles.reportNotes}>&ldquo;{rep.notes}&rdquo;</p>}
+                            {rep.notes && <p className={styles.reportNotes} dir="auto">&ldquo;{rep.notes}&rdquo;</p>}
                           </div>
                         );
                       })}
@@ -298,6 +319,14 @@ export default function RequestDetail() {
           </div>
         </div>
       </div>
+
+      <ImageLightbox
+        images={lightbox.images}
+        initialIndex={lightbox.initialIndex}
+        alt={lightbox.alt}
+        isOpen={lightbox.isOpen}
+        onClose={() => setLightbox({ isOpen: false, images: [], initialIndex: 0, alt: '' })}
+      />
     </div>
   );
 }

@@ -35,7 +35,11 @@ const photoUrl = (value, bucket = 'item-photos') => {
 
 const withPhotoUrl = (item) => {
   if (item === null || item === undefined) return item;
-  return { ...item, photo_url: photoUrl(item.photo_url) };
+  return {
+    ...item,
+    photo_url: photoUrl(item.photo_url),
+    photo_url_2: photoUrl(item.photo_url_2),
+  };
 };
 
 const removeFromStorage = async (value, bucket = 'item-photos') => {
