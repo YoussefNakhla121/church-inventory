@@ -22,20 +22,23 @@ const registerBody = {
 
 describe('mocked authentication API', () => {
   // This proves successful login issues a usable token without exposing the password hash.
-  it('logs in successfully', async () => {
+  it('logs in successfully when the gmail casing differs', async () => {
     const passwordHash = await bcrypt.hash('secret123', 4);
+    const lookup = fakeQuery({
+      data: { id: 'user-1', full_name: 'Test', gmail: 'User@Example.com', password_hash: passwordHash, role: 'requester', phone: '1', gradegroup: 'G' },
+      error: null,
+    });
     mockTables(supabase, {
-      users: fakeQuery({
-        data: { id: 'user-1', full_name: 'Test', gmail: 'user@example.com', password_hash: passwordHash, role: 'requester', phone: '1', gradegroup: 'G' },
-        error: null,
-      }),
+      users: lookup,
     });
 
-    const response = await request(app).post('/api/auth/login').send({ gmail: 'user@example.com', password: 'secret123' });
+    const response = await request(app).post('/api/auth/login').send({ gmail: 'USER@EXAMPLE.COM', password: 'secret123' });
     const payload = jwt.verify(response.body.token, 'test-secret');
 
     expect(response.status).toBe(200);
     expect(payload).toMatchObject({ id: 'user-1', gmail: 'user@example.com', role: 'requester' });
+    expect(response.body.user.gmail).toBe('user@example.com');
+    expect(lookup.ilike).toHaveBeenCalledWith('gmail', 'user@example.com');
     expect(response.body.user).not.toHaveProperty('password_hash');
   });
 
@@ -51,11 +54,13 @@ describe('mocked authentication API', () => {
   });
 
   // This proves registration rejects a duplicate gmail.
-  it('rejects an already taken gmail', async () => {
-    mockTables(supabase, { users: fakeQuery({ data: { id: 'x' }, error: null }) });
-    const response = await request(app).post('/api/auth/register').send(registerBody);
+  it('rejects an already taken gmail regardless of casing', async () => {
+    const lookup = fakeQuery({ data: { id: 'x' }, error: null });
+    mockTables(supabase, { users: lookup });
+    const response = await request(app).post('/api/auth/register').send({ ...registerBody, gmail: 'TEST@EXAMPLE.COM' });
     expect(response.status).toBe(400);
     expect(response.body).toEqual({ error: 'Gmail already taken' });
+    expect(lookup.ilike).toHaveBeenCalledWith('gmail', 'test@example.com');
   });
 
   // This proves registration hashes passwords before inserting users.
@@ -69,6 +74,8 @@ describe('mocked authentication API', () => {
     expect(response.status).toBe(201);
     expect(response.body).toHaveProperty('token');
     expect(response.body).toHaveProperty('user');
+    expect(lookup.ilike).toHaveBeenCalledWith('gmail', 'test@example.com');
+    expect(insert.insert.mock.calls[0][0].gmail).toBe('test@example.com');
     expect(inserted.password_hash).not.toBe(registerBody.password);
     expect(inserted.password_hash).toMatch(/^\$2/);
   });

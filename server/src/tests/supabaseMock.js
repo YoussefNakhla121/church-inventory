@@ -9,6 +9,7 @@ export function fakeQuery(result) {
     'update',
     'delete',
     'eq',
+    'ilike',
     'in',
     'not',
     'lt',
