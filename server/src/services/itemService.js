@@ -27,7 +27,7 @@ const validateItemInput = ({ name, total_quantity, price }) => {
   return { qty, priceValue };
 };
 
-const insertItem = async ({ name, description, total_quantity, category, price, photo_url }) => {
+const insertItem = async ({ name, description, total_quantity, category, price, photo_url, photo_url_2 }) => {
   const { qty, priceValue } = validateItemInput({ name, total_quantity, price });
   const { data, error } = await supabase
     .from('items')
@@ -38,6 +38,7 @@ const insertItem = async ({ name, description, total_quantity, category, price, 
       category: category || null,
       price: priceValue,
       photo_url: photo_url || null,
+      photo_url_2: photo_url_2 || null,
       is_active: true,
     })
     .select()
