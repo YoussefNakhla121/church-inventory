@@ -32,9 +32,13 @@ export default function ItemCard({ item, actions, children, onPhotoClick }) {
       </div>
 
       <div className={styles.content}>
-        {category && <span className={styles.categoryChip}>{category}</span>}
-        <h3 className={styles.title}>{name}</h3>
-        <p className={styles.description}>{description || 'No description provided.'}</p>
+        {category && (
+          <div className={styles.categoryRow} dir="auto">
+            <span className={styles.categoryChip}>{category}</span>
+          </div>
+        )}
+        <h3 className={styles.title} dir="auto">{name}</h3>
+        <p className={styles.description} dir="auto">{description || 'No description provided.'}</p>
 
         <div className={styles.infoRowGroup}>
           <div className={styles.infoRow}>

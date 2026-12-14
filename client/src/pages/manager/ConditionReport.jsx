@@ -151,7 +151,7 @@ export default function ConditionReport() {
             return (
               <div key={ri.id} className={styles.itemReportSection}>
                 <div className={styles.itemInfo}>
-                  <span className={styles.itemName}>{item.name}</span>
+                  <span className={styles.itemName} dir="auto">{item.name}</span>
                   <span className={styles.itemQty}>Returned Quantity: {ri.quantity_requested}</span>
                 </div>
 
@@ -202,6 +202,7 @@ export default function ConditionReport() {
                   </label>
                   <textarea
                     id={`notes-${item.id}`}
+                    dir="auto"
                     value={currentItemForm.notes}
                     onChange={(e) => handleNotesChange(item.id, e.target.value)}
                     placeholder="Provide details about structural damage, replacement needs, or comments..."

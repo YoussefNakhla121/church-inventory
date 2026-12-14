@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 html,
 body {
   overflow-x: hidden;
@@ -73,7 +73,7 @@ body {
   --transition-slow:  0.4s ease;
 
   /* Typography */
-  --font-sans:        'Outfit', system-ui, -apple-system, sans-serif;
+  --font-sans:        'Outfit', 'Cairo', system-ui, -apple-system, sans-serif;
   --font-mono:        'JetBrains Mono', 'Fira Code', monospace;
 
   box-sizing: border-box;

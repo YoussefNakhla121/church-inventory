@@ -178,7 +178,7 @@ export default function Dashboard() {
                       <div className={styles.itemsSummary}>
                         {itemsList.map((ri) => (
                           <div key={ri.id} className={styles.itemSummaryTag}>
-                            📦 {ri.items?.name || 'Item'} (<strong>x{ri.quantity_requested}</strong>)
+                            📦 <bdi dir="auto">{ri.items?.name || 'Item'}</bdi> (<strong>x{ri.quantity_requested}</strong>)
                           </div>
                         ))}
                       </div>

@@ -408,7 +408,7 @@ export default function NewRequest() {
           <ul className={styles.conflictList}>
             {conflicts.map((conflict, idx) => (
               <li key={conflict.item_id || idx} className={styles.conflictItem}>
-                <span className={styles.conflictItemName}>{conflict.item_name}</span>
+                <span className={styles.conflictItemName} dir="auto">{conflict.item_name}</span>
                 <span className={styles.conflictDetails}>
                   <span>Requested: <strong>{conflict.requested}</strong></span>
                   <span>Available: <strong style={{ color: 'var(--error)' }}>{conflict.available_in_window}</strong></span>
@@ -527,12 +527,14 @@ export default function NewRequest() {
               <div className={styles.searchBarContainer}>
                 <input
                   type="text"
+                  dir="auto"
                   placeholder="🔍 Search items by name, category, or description..."
                   className={styles.searchInput}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
                 <select
+                  dir="auto"
                   className={styles.categorySelect}
                   value={selectedCategory}
                   onChange={(e) => setSelectedCategory(e.target.value)}
@@ -540,7 +542,7 @@ export default function NewRequest() {
                 >
                   <option value="">All Categories</option>
                   {categories.map((cat) => (
-                    <option key={cat} value={cat}>{cat}</option>
+                    <option key={cat} value={cat} dir="auto">{cat}</option>
                   ))}
                 </select>
                 <span className={styles.countLabel}>
@@ -574,9 +576,13 @@ export default function NewRequest() {
                             />
                           </div>
                           <div className={styles.itemInfo}>
-                            {item.category && <span className={styles.categoryChip}>{item.category}</span>}
-                            <h4 className={styles.itemNameText}>{item.name}</h4>
-                            <p className={styles.itemDescriptionText}>{item.description || 'No description.'}</p>
+                            {item.category && (
+                              <div className={styles.categoryRow} dir="auto">
+                                <span className={styles.categoryChip}>{item.category}</span>
+                              </div>
+                            )}
+                            <h4 className={styles.itemNameText} dir="auto">{item.name}</h4>
+                            <p className={styles.itemDescriptionText} dir="auto">{item.description || 'No description.'}</p>
                             
                             <div className={styles.availabilityRow}>
                               <span className={styles.availText}>Available:</span>
@@ -660,7 +666,7 @@ export default function NewRequest() {
                   <div className={styles.reviewItemsList}>
                     {stepItems.map((item) => (
                       <div key={item.id} className={styles.reviewItemRow}>
-                        <span>{item.name}</span>
+                        <span dir="auto">{item.name}</span>
                         <strong>Qty: {item.qty}</strong>
                       </div>
                     ))}
@@ -692,6 +698,7 @@ export default function NewRequest() {
               <div className={styles.inputGroup} style={{ marginTop: '1rem' }}>
                 <label className={styles.label}>Notes / Special Requests (Optional)</label>
                 <textarea
+                  dir="auto"
                   className={styles.textarea}
                   placeholder="Tell us about the event or any special requirements..."
                   value={notes}

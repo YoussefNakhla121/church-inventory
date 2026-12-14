@@ -321,8 +321,13 @@
   flex-grow: 1;
 }
 
+.categoryRow {
+  width: 100%;
+  display: flex;
+  justify-content: flex-start;
+}
+
 .categoryChip {
-  align-self: flex-start;
   padding: 0.15rem 0.5rem;
   background: var(--primary);
   color: white;

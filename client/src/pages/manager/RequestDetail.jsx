@@ -182,7 +182,7 @@ export default function RequestDetail() {
                       <div className={styles.itemPlaceholder}>📦</div>
                     )}
                     <div>
-                      <span className={styles.itemName}>
+                      <span className={styles.itemName} dir="auto">
                         {ri.items?.name || 'Item'}
                       </span>
                       <span style={{ display: 'block', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
@@ -247,7 +247,7 @@ export default function RequestDetail() {
           {request.notes && (
             <div className={styles.card}>
               <h3 className={styles.sectionTitle}>Request Notes</h3>
-              <p className={styles.notes}>{request.notes}</p>
+              <p className={styles.notes} dir="auto">{request.notes}</p>
             </div>
           )}
 
@@ -300,14 +300,14 @@ export default function RequestDetail() {
                         return (
                           <div key={rep.id} className={styles.reportItem}>
                             <div className={styles.reportItemHeader}>
-                              <span className={styles.reportItemName}>
+                              <span className={styles.reportItemName} dir="auto">
                                 {itemObj?.name || 'Item'}
                               </span>
                               <span className={`${styles.conditionBadge} ${condStyle}`}>
                                 {rep.condition}
                               </span>
                             </div>
-                            {rep.notes && <p className={styles.reportNotes}>&ldquo;{rep.notes}&rdquo;</p>}
+                            {rep.notes && <p className={styles.reportNotes} dir="auto">&ldquo;{rep.notes}&rdquo;</p>}
                           </div>
                         );
                       })}

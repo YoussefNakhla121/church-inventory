@@ -139,7 +139,7 @@ export default function RequestDetail() {
                     ) : (
                       <div className={styles.itemPlaceholder}>📦</div>
                     )}
-                    <span className={styles.itemName}>
+                    <span className={styles.itemName} dir="auto">
                       {ri.items?.name || 'Item'}
                     </span>
                     <span className={styles.itemQty}>
@@ -178,7 +178,7 @@ export default function RequestDetail() {
           {request.notes && (
             <div className={styles.card}>
               <h3 className={styles.sectionTitle}>Request Notes</h3>
-              <p className={styles.notes}>{request.notes}</p>
+              <p className={styles.notes} dir="auto">{request.notes}</p>
             </div>
           )}
 
@@ -195,7 +195,7 @@ export default function RequestDetail() {
                 <ul className={styles.conflictList}>
                   {conflicts.map((conflict, idx) => (
                     <li key={conflict.item_id || idx} className={styles.conflictItem}>
-                      <span style={{ fontWeight: 'bold' }}>{conflict.item_name}</span>
+                      <span style={{ fontWeight: 'bold' }} dir="auto">{conflict.item_name}</span>
                       <div>
                         Requested: {conflict.requested} &bull; Available: {conflict.available_in_window}
                       </div>

@@ -88,6 +88,12 @@
   padding: 1.1rem;
 }
 
+.categoryRow {
+  display: flex;
+  justify-content: flex-start;
+  margin-bottom: 0.5rem;
+}
+
 .categoryChip {
   display: inline-flex;
   align-items: center;
@@ -99,7 +105,6 @@
   border-radius: var(--radius-pill);
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  margin-bottom: 0.5rem;
 }
 
 .title {

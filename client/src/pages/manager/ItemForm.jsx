@@ -235,6 +235,7 @@ export default function ItemForm() {
             <input
               id="name"
               type="text"
+              dir="auto"
               className={styles.input}
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -250,6 +251,7 @@ export default function ItemForm() {
             </label>
             <select
               id="category"
+              dir="auto"
               className={styles.input}
               value={isCustomCategory ? CUSTOM_CATEGORY_VALUE : category}
               onChange={handleCategorySelectChange}
@@ -257,13 +259,14 @@ export default function ItemForm() {
             >
               <option value="">No Category</option>
               {categories.map((cat) => (
-                <option key={cat} value={cat}>{cat}</option>
+                <option key={cat} value={cat} dir="auto">{cat}</option>
               ))}
               <option value={CUSTOM_CATEGORY_VALUE}>+ Add new category...</option>
             </select>
             {isCustomCategory && (
               <input
                 type="text"
+                dir="auto"
                 className={styles.input}
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
@@ -314,6 +317,7 @@ export default function ItemForm() {
             </label>
             <textarea
               id="description"
+              dir="auto"
               className={styles.textarea}
               value={description}
               onChange={(e) => setDescription(e.target.value)}

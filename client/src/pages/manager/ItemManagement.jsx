@@ -129,12 +129,14 @@ export default function ItemManagement() {
       <div className={styles.filterBar}>
         <input
           type="text"
+          dir="auto"
           className={styles.searchInput}
           placeholder="🔍 Search by name, category, or description..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
         />
         <select
+          dir="auto"
           className={styles.categorySelect}
           value={selectedCategory}
           onChange={(e) => setSelectedCategory(e.target.value)}
@@ -142,7 +144,7 @@ export default function ItemManagement() {
         >
           <option value="">All Categories</option>
           {categories.map((cat) => (
-            <option key={cat} value={cat}>{cat}</option>
+            <option key={cat} value={cat} dir="auto">{cat}</option>
           ))}
         </select>
         <span className={styles.countLabel}>
