@@ -4,6 +4,8 @@ import imageCompression from 'browser-image-compression';
 import { getItemsAll, createItem, updateItem } from '../../api/items';
 import styles from './ItemForm.module.css';
 
+const CUSTOM_CATEGORY_VALUE = '__custom__';
+
 export default function ItemForm() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -11,6 +13,8 @@ export default function ItemForm() {
 
   const [name, setName] = useState('');
   const [category, setCategory] = useState('');
+  const [categories, setCategories] = useState([]);
+  const [isCustomCategory, setIsCustomCategory] = useState(false);
   const [description, setDescription] = useState('');
   const [totalQuantity, setTotalQuantity] = useState(1);
   const [price, setPrice] = useState('');
@@ -30,12 +34,16 @@ export default function ItemForm() {
   const [compressing, setCompressing] = useState(false);
 
   useEffect(() => {
-    if (isEditMode) {
-      const fetchItem = async () => {
-        try {
-          setFetching(true);
-          const response = await getItemsAll();
-          const found = (response.data || []).find((item) => item.id === id);
+    const fetchCatalog = async () => {
+      try {
+        if (isEditMode) setFetching(true);
+        const response = await getItemsAll();
+        const allItems = response.data || [];
+        const uniqueCategories = [...new Set(allItems.map((item) => item.category).filter(Boolean))];
+        setCategories(uniqueCategories);
+
+        if (isEditMode) {
+          const found = allItems.find((item) => item.id === id);
 
           if (!found) {
             setError('Item not found in database catalog.');
@@ -52,16 +60,29 @@ export default function ItemForm() {
               setPhoto2Preview(found.photo_url_2);
             }
           }
-        } catch (err) {
-          console.error('Failed to load item:', err);
-          setError('Could not load item details. Please try again.');
-        } finally {
-          setFetching(false);
         }
-      };
-      fetchItem();
-    }
+      } catch (err) {
+        console.error('Failed to load item:', err);
+        if (isEditMode) {
+          setError('Could not load item details. Please try again.');
+        }
+      } finally {
+        if (isEditMode) setFetching(false);
+      }
+    };
+    fetchCatalog();
   }, [id, isEditMode]);
+
+  const handleCategorySelectChange = (e) => {
+    const val = e.target.value;
+    if (val === CUSTOM_CATEGORY_VALUE) {
+      setIsCustomCategory(true);
+      setCategory('');
+    } else {
+      setIsCustomCategory(false);
+      setCategory(val);
+    }
+  };
 
   const handlePhotoChange = (e, slot) => {
     const file = e.target.files[0];
@@ -227,15 +248,30 @@ export default function ItemForm() {
             <label className={styles.label} htmlFor="category">
               Category
             </label>
-            <input
+            <select
               id="category"
-              type="text"
               className={styles.input}
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              placeholder="e.g. Electronics, Furniture"
+              value={isCustomCategory ? CUSTOM_CATEGORY_VALUE : category}
+              onChange={handleCategorySelectChange}
               disabled={loading}
-            />
+            >
+              <option value="">No Category</option>
+              {categories.map((cat) => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+              <option value={CUSTOM_CATEGORY_VALUE}>+ Add new category...</option>
+            </select>
+            {isCustomCategory && (
+              <input
+                type="text"
+                className={styles.input}
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                placeholder="Enter new category name..."
+                disabled={loading}
+                autoFocus
+              />
+            )}
           </div>
 
           <div className={styles.inputGroup}>
