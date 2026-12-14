@@ -72,11 +72,12 @@ scripts/items-import/
 The CSV header must be:
 
 ```csv
-name,description,total_quantity,category,price,image_file
+name,description,total_quantity,category,price,image_file,image_file_2
 ```
 
-Each `image_file` value is matched explicitly to a file in `images/`; row order
-does not affect photo matching. From the `server` directory, run:
+Each `image_file` value is matched explicitly to a file in `images/`; the
+optional `image_file_2` column can specify a second photo. Row order does not
+affect photo matching. From the `server` directory, run:
 
 ```bash
 node scripts/import-items.js

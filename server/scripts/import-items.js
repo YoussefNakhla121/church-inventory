@@ -76,17 +76,17 @@ const parseCsv = (contents) => {
 
 const getImageMimeType = (imagePath) => MIME_TYPES[path.extname(imagePath).toLowerCase()];
 
-const importRow = async (row, imagesDirectory) => {
-  if (!row.image_file) throw new Error('image_file is required');
+const uploadImage = async (imageFile, imagesDirectory, columnName) => {
+  if (!imageFile) return null;
 
-  const imagePath = path.resolve(imagesDirectory, row.image_file);
+  const imagePath = path.resolve(imagesDirectory, imageFile);
   const imagesRoot = path.resolve(imagesDirectory);
   if (imagePath !== imagesRoot && !imagePath.startsWith(`${imagesRoot}${path.sep}`)) {
-    throw new Error('image_file must point inside the images directory');
+    throw new Error(`${columnName} must point inside the images directory`);
   }
 
   const imageBuffer = await fs.readFile(imagePath).catch(() => {
-    throw new Error(`image not found: ${row.image_file}`);
+    throw new Error(`image not found: ${imageFile}`);
   });
   const mimetype = getImageMimeType(imagePath);
   if (!mimetype) throw new Error(`unsupported image type: ${path.extname(imagePath) || 'unknown'}`);
@@ -94,7 +94,14 @@ const importRow = async (row, imagesDirectory) => {
   const compressed = await compressImage(imageBuffer, mimetype);
   const extension = path.extname(imagePath).slice(1);
   const filename = `${uuidv4()}.${extension}`;
-  const photoFilename = await uploadToStorage(compressed.buffer, filename, compressed.mimetype);
+  return uploadToStorage(compressed.buffer, filename, compressed.mimetype);
+};
+
+const importRow = async (row, imagesDirectory) => {
+  if (!row.image_file) throw new Error('image_file is required');
+
+  const photoFilename = await uploadImage(row.image_file, imagesDirectory, 'image_file');
+  const photoFilename2 = await uploadImage(row.image_file_2, imagesDirectory, 'image_file_2');
 
   return insertItem({
     name: row.name,
@@ -103,6 +110,7 @@ const importRow = async (row, imagesDirectory) => {
     category: row.category,
     price: row.price,
     photo_url: photoFilename,
+    photo_url_2: photoFilename2,
   });
 };
 
