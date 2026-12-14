@@ -7,7 +7,7 @@ const JWT_EXPIRES_IN = '7d';
 
 const createUser = async (req, res, role) => {
   try {
-    const { full_name, gmail, password, phone, gradegroup } = req.body;
+    const { full_name, gmail, password, phone, gradegroup, title } = req.body;
     const trimmedFullName = full_name?.trim();
     const normalizedGmail = gmail?.trim().toLowerCase();
 
@@ -40,7 +40,11 @@ const createUser = async (req, res, role) => {
 
     const { data: newUser, error: insertError } = await supabase
       .from('users')
-      .insert({ full_name: trimmedFullName, gmail: normalizedGmail, password_hash, phone, role, gradegroup })
+      .insert({
+        full_name: trimmedFullName, gmail: normalizedGmail, password_hash, phone, role, gradegroup,
+        // أنكل / ميس — optional, only sent by the v2 interface
+        ...([0, 1].includes(title) ? { title } : {}),
+      })
       .select('id, full_name, gmail, role, gradegroup')
       .single();
 
@@ -136,7 +140,7 @@ const login = async (req, res) => {
  */
 const updateProfile = async (req, res) => {
   try {
-    const { full_name, gmail, phone, gradegroup } = req.body;
+    const { full_name, gmail, phone, gradegroup, title } = req.body;
     const trimmedFullName = full_name?.trim();
     const userId = req.user?.id;
 
@@ -176,7 +180,10 @@ const updateProfile = async (req, res) => {
     // ── Update user profile ───────────────────────────────────────────────────
     const { data: updatedUser, error: updateError } = await supabase
       .from('users')
-      .update({ full_name: trimmedFullName, gmail, phone, gradegroup })
+      .update({
+        full_name: trimmedFullName, gmail, phone, gradegroup,
+        ...(title === null || [0, 1].includes(title) ? { title } : {}),
+      })
       .eq('id', userId)
       .select('id, full_name, gmail, role, phone, gradegroup')
       .single();

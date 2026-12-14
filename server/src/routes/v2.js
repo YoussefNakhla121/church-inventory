@@ -1,0 +1,445 @@
+/**
+ * API for the v2 interface (the new design), built on the original database.
+ *
+ * The original endpoints (auth, items, requests, comments, condition reports, grade groups)
+ * are unchanged and still used by the v2 interface for everything they already do:
+ * registering, logging in, profile, creating requests (Postgres RPC + emails), status changes,
+ * cancelling, comments and condition reports. This router only adds what the new design needs:
+ * public catalogue, item history, the coordinator's ministry account, billing, user management,
+ * photo upload, Excel import with duplicate check and a keep-alive for the free Supabase plan.
+ */
+const express = require('express');
+const bcrypt = require('bcrypt');
+const jwt = require('jsonwebtoken');
+const { v4: uuidv4 } = require('uuid');
+const supabase = require('../config/supabase');
+const auth = require('../middleware/auth');
+const requireManager = require('../middleware/requireManager');
+const { uploadToStorage, photoUrl, removeFromStorage } = require('../utils/storage');
+const { invalidateItems, invalidateAvailability } = require('../utils/cacheKeys');
+const { norm, toEn } = require('../utils/text');
+
+const router = express.Router();
+
+// Statuses that hold stock (same rule as the original availability check).
+const HOLDING = ['approved', 'prepared'];
+// Statuses that are billed to a ministry.
+const BILLABLE = ['approved', 'prepared', 'completed'];
+const MAX_PHOTOS = 10;
+const MAX_UPLOAD_BYTES = 1024 * 1024; // same 1 MB cap as the original multer limit
+
+// ── helpers ──────────────────────────────────────────────────────────────────
+const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+const fail = (res, status, error, extra = {}) => res.status(status).json({ error, ...extra });
+const must = ({ data, error }) => { if (error) throw error; return data; };
+
+const optionalAuth = (req, _res, next) => {
+  const h = req.headers.authorization;
+  if (h && h.startsWith('Bearer ')) {
+    try { req.user = jwt.verify(h.slice(7), process.env.JWT_SECRET); } catch { /* treated as guest */ }
+  }
+  next();
+};
+
+/** Loads the signed-in user's current row (role and coordinator flag can change after login). */
+const loadMe = async (req) => {
+  if (!req.user?.id) return null;
+  if (req.me !== undefined) return req.me;
+  const { data } = await supabase.from('users').select('*').eq('id', req.user.id).maybeSingle();
+  req.me = data || null;
+  return req.me;
+};
+
+const canSeePrice = (u) => !!u && (u.role === 'manager' || u.is_coordinator === true);
+const isManager = (u) => !!u && u.role === 'manager';
+
+const publicUser = (u) => u && ({
+  id: u.id, full_name: u.full_name, gmail: u.gmail, phone: u.phone, role: u.role,
+  gradegroup: u.gradegroup, title: u.title ?? null, is_coordinator: u.is_coordinator === true, created_at: u.created_at,
+});
+
+const userLabel = (u) => (u ? `${u.title === 0 ? 'أنكل ' : u.title === 1 ? 'ميس ' : ''}${u.full_name || ''}`.trim() : '');
+
+const photoPaths = (i) => [i.photo_url, i.photo_url_2, ...(Array.isArray(i.more_photos) ? i.more_photos : [])].filter(Boolean);
+
+const shapeItem = (i, me, available) => ({
+  id: i.id,
+  name_ar: i.name,
+  name_en: i.name_en || toEn(i.name),
+  name_en_custom: !!i.name_en,
+  description: i.description || '',
+  category: i.category || '',
+  total_quantity: i.total_quantity,
+  available: available ?? i.total_quantity,
+  is_active: i.is_active !== false,
+  images: photoPaths(i).map((p) => photoUrl(p)),
+  ...(isManager(me) ? { image_paths: photoPaths(i) } : {}),
+  ...(canSeePrice(me) ? { price: Number(i.price || 0) } : {}),
+});
+
+const REQUEST_SELECT = `
+  id, requester_id, start_time, end_time, notes, status, gradegroup, total_price, paid, paid_at,
+  rejection_reason, rejection_detail, created_at,
+  requester:users!requests_requester_id_fkey ( id, full_name, gmail, phone, gradegroup, title ),
+  request_items ( id, quantity_requested, items ( id, name, name_en, photo_url ) )`;
+
+const shapeRequest = (r, { price, contact }) => ({
+  id: r.id,
+  start: r.start_time,
+  end: r.end_time,
+  notes: r.notes || '',
+  status: r.status,
+  ministry: r.gradegroup || r.requester?.gradegroup || null,
+  created_at: r.created_at,
+  rejection_detail: r.rejection_detail || null,
+  items: (r.request_items || []).map((ri) => ({
+    id: ri.items?.id || null,
+    name_ar: ri.items?.name || null,
+    name_en: ri.items ? ri.items.name_en || toEn(ri.items.name) : null,
+    image: photoUrl(ri.items?.photo_url),
+    quantity: ri.quantity_requested,
+  })),
+  user: r.requester ? {
+    id: r.requester.id,
+    label: userLabel(r.requester),
+    name: r.requester.full_name || '',
+    title: r.requester.title ?? null,
+    ...(contact ? { phone: r.requester.phone, email: r.requester.gmail } : {}),
+  } : null,
+  ...(price ? { fee: Number(r.total_price || 0), paid: r.paid === true, paid_at: r.paid_at || null } : {}),
+});
+
+/** Units of each item held by approved/prepared requests overlapping [start, end). */
+const reservedByItem = async (startIso, endIso) => {
+  const totals = {};
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    const rows = must(await supabase
+      .from('request_items')
+      .select('item_id, quantity_requested, requests!inner()')
+      .in('requests.status', HOLDING)
+      .lt('requests.start_time', endIso)
+      .gt('requests.end_time', startIso)
+      .range(offset, offset + pageSize - 1));
+    for (const r of rows || []) totals[r.item_id] = (totals[r.item_id] || 0) + r.quantity_requested;
+    if (!rows || rows.length < pageSize) break;
+  }
+  return totals;
+};
+
+const parseWindow = (q) => {
+  if (!q.start || !q.end) {
+    const now = new Date();
+    return { start: now, end: new Date(now.getTime() + 60 * 1000), now: true };
+  }
+  const start = new Date(q.start), end = new Date(q.end);
+  if (isNaN(start) || isNaN(end) || end <= start) return null;
+  return { start, end, now: false };
+};
+
+const requireCoordOrManager = ah(async (req, res, next) => {
+  const me = await loadMe(req);
+  if (!me) return fail(res, 401, 'Authorization token required');
+  if (!canSeePrice(me)) return fail(res, 403, 'Access denied');
+  next();
+});
+
+const effectiveGradegroup = (r) => r.gradegroup || r.requester?.gradegroup || null;
+
+// ── health / meta ────────────────────────────────────────────────────────────
+// A daily Vercel cron hits this so the free Supabase project never pauses for inactivity.
+router.get('/keepalive', ah(async (_req, res) => {
+  const { count } = await supabase.from('items').select('id', { count: 'exact', head: true });
+  res.json({ ok: true, items: count ?? null, at: new Date().toISOString() });
+}));
+
+router.get('/meta', ah(async (_req, res) => {
+  const [groups, cats] = await Promise.all([
+    supabase.from('gradegroup').select('name').not('name', 'is', null).order('name', { ascending: true }),
+    supabase.from('items').select('category').eq('is_active', true),
+  ]);
+  const gradegroups = (must(groups) || []).map((g) => String(g.name || '').trim()).filter(Boolean);
+  const categories = [...new Set((must(cats) || []).map((r) => r.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
+  res.json({ gradegroups, categories });
+}));
+
+// ── auth ─────────────────────────────────────────────────────────────────────
+router.get('/auth/me', auth, ah(async (req, res) => {
+  const me = await loadMe(req);
+  if (!me) return fail(res, 401, 'Invalid token');
+  // If a manager changed this account's role since login, hand out a token with the new role
+  // (the original endpoints read the role from the token).
+  const fresh = me.role !== req.user.role
+    ? jwt.sign({ id: me.id, gmail: String(me.gmail || '').toLowerCase(), role: me.role }, process.env.JWT_SECRET, { expiresIn: '7d' })
+    : undefined;
+  res.json({ user: publicUser(me), ...(fresh ? { token: fresh } : {}) });
+}));
+
+// ── catalogue (public; prices only for coordinators and managers) ────────────
+// ?start=&end= gives availability for that window; without them, availability right now.
+router.get('/catalog', optionalAuth, ah(async (req, res) => {
+  const me = await loadMe(req);
+  const win = parseWindow(req.query);
+  if (!win) return fail(res, 400, 'Invalid time window');
+  const all = req.query.all === '1' && isManager(me);
+  let q = supabase.from('items').select('*').order('category', { ascending: true }).order('name', { ascending: true });
+  if (!all) q = q.eq('is_active', true);
+  const [rows, reserved] = await Promise.all([q.then(must), reservedByItem(win.start.toISOString(), win.end.toISOString())]);
+  res.json({
+    window: { start: win.start.toISOString(), end: win.end.toISOString(), now: win.now },
+    items: (rows || []).map((i) => shapeItem(i, me, Math.max(0, i.total_quantity - (reserved[i.id] || 0)))),
+  });
+}));
+
+// Item history: every request that included the item, plus its condition reports.
+router.get('/items/:id/history', auth, requireCoordOrManager, ah(async (req, res) => {
+  const me = await loadMe(req);
+  const links = must(await supabase.from('request_items').select('request_id').eq('item_id', req.params.id));
+  const ids = [...new Set((links || []).map((l) => l.request_id))];
+  const requests = ids.length
+    ? must(await supabase.from('requests').select(REQUEST_SELECT).in('id', ids).not('status', 'in', '(cancelled,rejected)')
+      .order('start_time', { ascending: false }))
+    : [];
+  const reports = must(await supabase
+    .from('item_condition_reports')
+    .select('id, condition, notes, reported_at, request_id, reporter:users!item_condition_reports_reported_by_fkey ( id, full_name, title )')
+    .eq('item_id', req.params.id)
+    .order('reported_at', { ascending: false }));
+  res.json({
+    requests: (requests || []).map((r) => {
+      const s = shapeRequest(r, { price: true, contact: isManager(me) });
+      const mine = s.items.find((x) => x.id === req.params.id);
+      return { ...s, quantity: mine ? mine.quantity : 0 };
+    }),
+    reports: (reports || []).map((c) => ({ ...c, reporter: c.reporter ? { id: c.reporter.id, label: userLabel(c.reporter) } : null })),
+  });
+}));
+
+// ── requests in the v2 shape ─────────────────────────────────────────────────
+router.get('/my-requests', auth, ah(async (req, res) => {
+  const me = await loadMe(req);
+  const rows = must(await supabase.from('requests').select(REQUEST_SELECT).eq('requester_id', req.user.id)
+    .order('start_time', { ascending: false }).limit(500));
+  res.json({ requests: (rows || []).map((r) => shapeRequest(r, { price: canSeePrice(me), contact: false })) });
+}));
+
+router.get('/requests/:id/view', auth, ah(async (req, res) => {
+  const me = await loadMe(req);
+  const r = must(await supabase.from('requests').select(REQUEST_SELECT).eq('id', req.params.id).maybeSingle());
+  if (!r || (!isManager(me) && r.requester_id !== req.user.id)) return fail(res, 404, 'Request not found');
+  res.json({ request: shapeRequest(r, { price: canSeePrice(me), contact: isManager(me) }) });
+}));
+
+// Coordinator: everything billed to their ministry (grade group).
+router.get('/ledger', auth, ah(async (req, res) => {
+  const me = await loadMe(req);
+  if (!me?.is_coordinator) return fail(res, 403, 'Access denied: coordinators only');
+  if (!me.gradegroup) return res.json({ requests: [] });
+  const rows = must(await supabase.from('requests').select(REQUEST_SELECT).in('status', BILLABLE)
+    .order('start_time', { ascending: false }).limit(2000));
+  res.json({
+    requests: (rows || []).filter((r) => effectiveGradegroup(r) === me.gradegroup)
+      .map((r) => shapeRequest(r, { price: true, contact: false })),
+  });
+}));
+
+// ── managers (خدام وسائل الإيضاح) ────────────────────────────────────────────
+const admin = express.Router();
+admin.use(auth, requireManager);
+router.use('/admin', admin);
+
+admin.get('/requests', ah(async (req, res) => {
+  const map = { active: HOLDING, approved: ['approved'], prepared: ['prepared'], completed: ['completed'], cancelled: ['cancelled'], rejected: ['rejected'] };
+  const statuses = map[req.query.status] || HOLDING;
+  const done = !statuses.some((s) => HOLDING.includes(s));
+  const rows = must(await supabase.from('requests').select(REQUEST_SELECT).in('status', statuses)
+    .order('start_time', { ascending: !done }).limit(500));
+  res.json({ requests: (rows || []).map((r) => shapeRequest(r, { price: true, contact: true })) });
+}));
+
+// One compressed photo per call (keeps every body small). Returns its storage path.
+admin.post('/upload', ah(async (req, res) => {
+  const m = /^data:(image\/(jpeg|png|webp));base64,(.+)$/.exec(String(req.body?.data || ''));
+  if (!m) return fail(res, 400, 'Photo must be JPG, PNG or WEBP');
+  const buf = Buffer.from(m[3], 'base64');
+  if (buf.length > MAX_UPLOAD_BYTES) return fail(res, 400, 'Image exceeds the 1 MB file size limit');
+  const path = await uploadToStorage(buf, `${uuidv4()}.${m[2] === 'jpeg' ? 'jpg' : m[2]}`, m[1]);
+  res.status(201).json({ path, url: photoUrl(path) });
+}));
+
+const activeNames = async (exceptId) => {
+  let q = supabase.from('items').select('id, name').eq('is_active', true);
+  if (exceptId) q = q.neq('id', exceptId);
+  const rows = must(await q) || [];
+  return new Map(rows.map((r) => [norm(r.name), r.name]));
+};
+
+/** Validates the v2 item body and maps it onto the original columns. */
+const itemColumns = (b, partial = false) => {
+  const out = {};
+  const bad = (msg) => Object.assign(new Error(msg), { statusCode: 400 });
+  if (!partial || b.name_ar !== undefined) {
+    const name = String(b.name_ar || '').trim();
+    if (!name) throw bad('name is required');
+    out.name = name;
+    const en = String(b.name_en || '').trim();
+    // Only stored when typed by hand; otherwise it is generated on the fly.
+    if (en && en !== toEn(name)) out.name_en = en;
+    else if (partial) out.name_en = null;
+  }
+  if (!partial || b.category !== undefined) out.category = String(b.category || '').trim() || null;
+  if (!partial || b.description !== undefined) out.description = String(b.description || '').trim() || null;
+  if (!partial || b.total_quantity !== undefined) {
+    const q = Number(b.total_quantity);
+    if (!Number.isInteger(q) || q < 1) throw bad('total_quantity must be an integer >= 1');
+    out.total_quantity = q;
+  }
+  if (!partial || b.price !== undefined) {
+    const p = b.price === '' || b.price == null ? 0 : Number(b.price);
+    if (!(p >= 0)) throw bad('price must be a number equal to or greater than 0');
+    out.price = p;
+  }
+  if (b.images !== undefined) {
+    const imgs = (Array.isArray(b.images) ? b.images : []).filter((x) => typeof x === 'string' && x).slice(0, MAX_PHOTOS);
+    out.photo_url = imgs[0] || null;
+    out.photo_url_2 = imgs[1] || null;
+    if (imgs.length > 2 || partial) out.more_photos = imgs.slice(2);
+  }
+  return out;
+};
+
+admin.post('/items', ah(async (req, res) => {
+  const cols = itemColumns(req.body || {});
+  const existing = await activeNames();
+  if (existing.has(norm(cols.name))) return fail(res, 409, `الأداة دي موجودة بالفعل باسم «${existing.get(norm(cols.name))}»`, { code: 'DUPLICATE' });
+  const row = must(await supabase.from('items').insert({ ...cols, is_active: true }).select().single());
+  await Promise.all([invalidateItems(), invalidateAvailability()]);
+  res.status(201).json({ item: shapeItem(row, { role: 'manager' }) });
+}));
+
+admin.patch('/items/:id', ah(async (req, res) => {
+  const cols = itemColumns(req.body || {}, true);
+  const current = must(await supabase.from('items').select('*').eq('id', req.params.id).maybeSingle());
+  if (!current) return fail(res, 404, 'Item not found');
+  if (cols.name) {
+    const existing = await activeNames(req.params.id);
+    if (existing.has(norm(cols.name))) return fail(res, 409, `فيه أداة تانية بنفس الاسم «${existing.get(norm(cols.name))}»`, { code: 'DUPLICATE' });
+  }
+  if (cols.total_quantity !== undefined) {
+    const now = new Date();
+    const out = (await reservedByItem(now.toISOString(), new Date(now.getTime() + 60000).toISOString()))[req.params.id] || 0;
+    if (cols.total_quantity < out) return fail(res, 400, `فيه ${out} قطعة برّه دلوقتي، الكمية مينفعش تقل عن كده`);
+  }
+  // Older databases may not have the more_photos column yet: only write it when there is something to store.
+  if (cols.more_photos && !cols.more_photos.length && !Array.isArray(current.more_photos)) delete cols.more_photos;
+  if (cols.name_en === null && current.name_en === undefined) delete cols.name_en;
+  const row = must(await supabase.from('items').update(cols).eq('id', req.params.id).select().single());
+  if (req.body?.images !== undefined) {
+    const keep = new Set(photoPaths(row));
+    await Promise.all(photoPaths(current).filter((p) => !keep.has(p)).map((p) => removeFromStorage(p).catch((e) => console.error('photo cleanup:', e.message))));
+  }
+  await Promise.all([invalidateItems(), invalidateAvailability()]);
+  res.json({ item: shapeItem(row, { role: 'manager' }) });
+}));
+
+// Excel import, step 1: which names already exist?
+admin.post('/import/check', ah(async (req, res) => {
+  const names = (Array.isArray(req.body?.names) ? req.body.names : []).map(String);
+  const existing = await activeNames();
+  res.json({ results: names.map((n) => ({ name: n, existing: existing.get(norm(n)) || null })) });
+}));
+
+// Excel import, step 2: insert, re-checking duplicates on the server.
+admin.post('/import', ah(async (req, res) => {
+  const rows = Array.isArray(req.body?.items) ? req.body.items.slice(0, 1000) : [];
+  const seen = await activeNames();
+  const skipped = [], toInsert = [];
+  for (const r of rows) {
+    let cols;
+    try { cols = itemColumns(r || {}); } catch (e) { skipped.push({ name: r?.name_ar || '', reason: e.message }); continue; }
+    const n = norm(cols.name);
+    if (seen.has(n)) { skipped.push({ name: cols.name, reason: `موجودة بالفعل باسم «${seen.get(n)}»` }); continue; }
+    seen.set(n, cols.name);
+    toInsert.push({ ...cols, is_active: true });
+  }
+  const added = toInsert.length ? must(await supabase.from('items').insert(toInsert).select('id, name')) : [];
+  if (added.length) await Promise.all([invalidateItems(), invalidateAvailability()]);
+  res.json({ added, skipped });
+}));
+
+// Ministry accounts: unpaid totals per grade group.
+const unpaidRequests = async () => must(await supabase.from('requests')
+  .select('id, gradegroup, total_price, paid, requester:users!requests_requester_id_fkey ( gradegroup )')
+  .in('status', BILLABLE).eq('paid', false).limit(5000)) || [];
+
+admin.get('/billing', ah(async (_req, res) => {
+  const [rows, coords] = await Promise.all([
+    unpaidRequests(),
+    supabase.from('users').select('id, full_name, title, gradegroup').eq('is_coordinator', true).then(must),
+  ]);
+  const by = new Map();
+  for (const r of rows) {
+    const g = effectiveGradegroup(r);
+    if (!g) continue;
+    const b = by.get(g) || { ministry: g, due: 0, count: 0 };
+    b.due += Number(r.total_price || 0); b.count += 1;
+    by.set(g, b);
+  }
+  res.json({
+    billing: [...by.values()].sort((a, b) => b.due - a.due)
+      .map((b) => ({ ...b, coordinators: (coords || []).filter((c) => c.gradegroup === b.ministry).map(userLabel) })),
+  });
+}));
+
+admin.post('/billing/settle', ah(async (req, res) => {
+  const g = String(req.body?.ministry || '').trim();
+  if (!g) return fail(res, 400, 'ministry is required');
+  const ids = (await unpaidRequests()).filter((r) => effectiveGradegroup(r) === g).map((r) => r.id);
+  if (ids.length) must(await supabase.from('requests').update({ paid: true, paid_at: new Date().toISOString() }).in('id', ids));
+  res.json({ ok: true, settled: ids.length });
+}));
+
+// Users: role (servant / coordinator / manager), grade group, title, password reset, new accounts.
+admin.get('/users', ah(async (_req, res) => {
+  const rows = must(await supabase.from('users').select('*').order('created_at', { ascending: false }));
+  res.json({ users: (rows || []).map(publicUser) });
+}));
+
+const roleColumns = (role) => ({
+  servant: { role: 'requester', is_coordinator: false },
+  coord: { role: 'requester', is_coordinator: true },
+  admin: { role: 'manager', is_coordinator: false },
+}[role]);
+
+admin.patch('/users/:id', ah(async (req, res) => {
+  const b = req.body || {}, p = {};
+  if (b.role !== undefined) {
+    const cols = roleColumns(b.role);
+    if (!cols) return fail(res, 400, 'Invalid role');
+    if (req.params.id === req.user.id && cols.role !== 'manager') return fail(res, 400, 'You cannot remove your own manager role');
+    Object.assign(p, cols);
+  }
+  if (b.gradegroup !== undefined) p.gradegroup = b.gradegroup ? String(b.gradegroup) : null;
+  if (b.title !== undefined) p.title = [0, 1].includes(b.title) ? b.title : null;
+  if (!Object.keys(p).length) return fail(res, 400, 'Nothing to update');
+  const row = must(await supabase.from('users').update(p).eq('id', req.params.id).select('*').single());
+  res.json({ user: publicUser(row) });
+}));
+
+admin.post('/users/:id/reset-password', ah(async (req, res) => {
+  const pw = String(req.body?.password || '');
+  if (pw.length < 6) return fail(res, 400, 'password must be at least 6 characters');
+  must(await supabase.from('users').update({ password_hash: await bcrypt.hash(pw, 10) }).eq('id', req.params.id));
+  res.json({ ok: true });
+}));
+
+// Error handler for this router: keeps the original { error } response shape.
+// eslint-disable-next-line no-unused-vars
+router.use((err, _req, res, _next) => {
+  const status = err.statusCode || err.status || 500;
+  if (status >= 500) console.error(err);
+  res.status(status).json({ error: status >= 500 ? (err.message || 'Internal server error') : err.message });
+});
+
+module.exports = router;
+module.exports._test = { itemColumns, shapeItem, shapeRequest, effectiveGradegroup, canSeePrice, userLabel };
