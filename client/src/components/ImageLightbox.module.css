@@ -148,3 +148,31 @@
   background: #ffffff;
   transform: scale(1.2);
 }
+
+@media (max-width: 768px) {
+  .closeBtn {
+    width: 44px;
+    height: 44px;
+    font-size: 1.4rem;
+    top: 0.75rem;
+    right: 0.75rem;
+  }
+
+  .navBtn {
+    width: 44px;
+    height: 44px;
+    font-size: 1.65rem;
+  }
+
+  .prevBtn {
+    left: 0.5rem;
+  }
+
+  .nextBtn {
+    right: 0.5rem;
+  }
+
+  .footer {
+    bottom: calc(1rem + env(safe-area-inset-bottom));
+  }
+}

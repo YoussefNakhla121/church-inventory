@@ -113,7 +113,7 @@
 /* Forms & Inputs */
 .timeFields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
   gap: 1.5rem;
 }
 
@@ -255,7 +255,7 @@
 /* Item Selection Grid */
 .itemsGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
   gap: 1.25rem;
 }
 
@@ -620,6 +620,8 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.75rem;
 }
 
 .conflictItemName {
@@ -666,4 +668,166 @@
   align-items: center;
   justify-content: center;
   padding: 5rem 2rem;
+}
+
+/* Mobile Experience */
+@media (max-width: 768px) {
+  .container {
+    padding: 1rem 0.75rem;
+    gap: 1.25rem;
+  }
+
+  .progressTracker {
+    margin-bottom: 0.25rem;
+  }
+
+  .stepNum {
+    width: 32px;
+    height: 32px;
+    font-size: 0.85rem;
+  }
+
+  .stepLabel {
+    font-size: 0.72rem;
+  }
+
+  .progressLine {
+    margin: -1.1rem 0.4rem 0;
+  }
+
+  .title {
+    font-size: 1.6rem;
+  }
+
+  .subtitle {
+    font-size: 0.9rem;
+  }
+
+  .card {
+    padding: 1.1rem;
+    border-radius: var(--radius-md);
+  }
+
+  .sectionTitle {
+    font-size: 1.1rem;
+  }
+
+  .timeFields {
+    gap: 1rem;
+  }
+
+  .input,
+  .textarea,
+  .searchInput,
+  .categorySelect {
+    font-size: 16px;
+  }
+
+  .stepHeaderRow {
+    gap: 0.65rem;
+  }
+
+  .windowBadge {
+    font-size: 0.78rem;
+    line-height: 1.4;
+    padding: 0.35rem 0.75rem;
+    border-radius: var(--radius-md);
+    width: 100%;
+    text-align: center;
+  }
+
+  .searchBarContainer {
+    gap: 0.6rem;
+    margin-bottom: 1rem;
+  }
+
+  .searchInput {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .categorySelect {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .itemsGrid {
+    gap: 0.9rem;
+  }
+
+  .qtySelector {
+    padding: 0.3rem 0.5rem;
+  }
+
+  .qtyBtn {
+    width: 38px;
+    height: 38px;
+    font-size: 1.25rem;
+    background: rgba(196, 98, 45, 0.08);
+  }
+
+  .qtyVal {
+    font-size: 1rem;
+  }
+
+  .itemSelectionForm {
+    padding-bottom: 6.25rem;
+  }
+
+  .stickyActions {
+    padding: 0.75rem 0.9rem calc(0.75rem + env(safe-area-inset-bottom));
+    gap: 0.65rem;
+  }
+
+  .stickyActions .cancelBtn,
+  .stickyActions .submitBtn {
+    flex: 1;
+    min-height: 44px;
+    padding: 0.65rem 0.75rem;
+    font-size: 0.88rem;
+    text-align: center;
+  }
+
+  .actions:not(.stickyActions) {
+    flex-direction: column-reverse;
+    gap: 0.65rem;
+    padding-top: 1rem;
+  }
+
+  .actions:not(.stickyActions) .cancelBtn,
+  .actions:not(.stickyActions) .submitBtn {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .summaryRow {
+    gap: 0.5rem;
+    font-size: 0.85rem;
+  }
+
+  .conflictDetails {
+    flex-wrap: wrap;
+    gap: 0.4rem 0.75rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .container {
+    padding: 0.85rem 0.6rem;
+    gap: 1rem;
+  }
+
+  .title {
+    font-size: 1.4rem;
+  }
+
+  .card {
+    padding: 0.95rem;
+  }
+
+  .stickyActions .cancelBtn,
+  .stickyActions .submitBtn {
+    font-size: 0.84rem;
+    padding: 0.6rem 0.5rem;
+  }
 }

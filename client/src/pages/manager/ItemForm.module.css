@@ -213,3 +213,34 @@
   border: 1px solid rgba(239, 68, 68, 0.2);
   font-size: 0.9rem;
 }
+
+@media (max-width: 768px) {
+  .container {
+    padding: 1rem 0.85rem;
+    gap: 1.25rem;
+  }
+
+  .title {
+    font-size: 1.65rem;
+  }
+
+  .card {
+    padding: 1.15rem;
+  }
+
+  .input,
+  .textarea {
+    font-size: 16px;
+  }
+
+  .actions {
+    flex-direction: column-reverse;
+    gap: 0.65rem;
+  }
+
+  .submitBtn,
+  .cancelBtn {
+    width: 100%;
+    min-height: 44px;
+  }
+}

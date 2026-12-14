@@ -157,3 +157,53 @@
   color: var(--error);
   text-align: center;
 }
+
+@media (max-width: 768px) {
+  .container {
+    padding: 1.25rem 0.85rem 3rem;
+  }
+
+  .hero {
+    padding: 1.25rem;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+    border-radius: var(--radius-lg);
+  }
+
+  .heroTitle {
+    font-size: 1.55rem;
+  }
+
+  .heroSub {
+    font-size: 0.88rem;
+  }
+
+  .heroAction {
+    width: 100%;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0.75rem 1rem;
+  }
+
+  .controls {
+    gap: 0.6rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .searchInput {
+    flex: 1 1 100%;
+    min-width: 0;
+    font-size: 16px;
+  }
+
+  .categorySelect {
+    flex: 1;
+    min-width: 0;
+    font-size: 16px;
+  }
+
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+    gap: 1rem;
+  }
+}

@@ -140,6 +140,11 @@ a:hover {
 
 button, input, select, textarea {
   font-family: inherit;
+  touch-action: manipulation;
+}
+
+a {
+  touch-action: manipulation;
 }
 
 /* Forms should be mobile friendly by default */
@@ -181,7 +186,13 @@ select[multiple] option:checked {
 /* Smaller screens adjustments */
 @media (max-width: 900px) {
   .app-container { padding: 0; }
-  .main-content { padding: 0 0.75rem; }
+  .main-content { padding: 0; }
+}
+
+@media (max-width: 768px) {
+  input, select, textarea {
+    font-size: 16px;
+  }
 }
 
 @media (max-width: 480px) {

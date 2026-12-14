@@ -64,6 +64,11 @@ export default function NewRequest() {
     fetchGradeGroups();
   }, []);
 
+  const goToStep = (nextStep) => {
+    setStep(nextStep);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   // Validate dates for step 1
   const validateDates = () => {
     if (!startTime) {
@@ -159,7 +164,7 @@ export default function NewRequest() {
       });
       setSelectedItems(updatedSelections);
 
-      setStep(2);
+      goToStep(2);
     } catch (err) {
       console.error('Failed to load items availability:', err);
       setError('Failed to fetch item availabilities. Please try again.');
@@ -191,19 +196,19 @@ export default function NewRequest() {
       return;
     }
     setError(null);
-    setStep(3);
+    goToStep(3);
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!validateDates()) {
-      setStep(1);
+      goToStep(1);
       return;
     }
     const hasItems = Object.keys(selectedItems).length > 0;
     if (!hasItems) {
       setError('Please select at least one item.');
-      setStep(2);
+      goToStep(2);
       return;
     }
 
@@ -417,7 +422,7 @@ export default function NewRequest() {
               </li>
             ))}
           </ul>
-          <button onClick={() => setStep(2)} className={styles.adjustBtn}>
+          <button type="button" onClick={() => goToStep(2)} className={styles.adjustBtn}>
             ← Go Back to Adjust Quantities
           </button>
         </div>
@@ -624,7 +629,7 @@ export default function NewRequest() {
               <div className={`${styles.actions} ${styles.stickyActions}`}>
                 <button
                   type="button"
-                  onClick={() => setStep(1)}
+                  onClick={() => goToStep(1)}
                   className={styles.cancelBtn}
                 >
                   ← Back to Dates
@@ -635,7 +640,7 @@ export default function NewRequest() {
                   className={styles.submitBtn}
                   disabled={stepItems.length === 0}
                 >
-                  Next: Review details →
+                  Next: Review{stepItems.length > 0 ? ` (${stepItems.length})` : ''} →
                 </button>
               </div>
             </div>
@@ -656,7 +661,7 @@ export default function NewRequest() {
                     <span>End:</span>
                     <strong>{formatDateTime(endTime)}</strong>
                   </div>
-                  <button type="button" onClick={() => setStep(1)} className={styles.changeBtn}>
+                  <button type="button" onClick={() => goToStep(1)} className={styles.changeBtn}>
                     Change Dates
                   </button>
                 </div>
@@ -671,15 +676,15 @@ export default function NewRequest() {
                       </div>
                     ))}
                   </div>
-                  <button type="button" onClick={() => setStep(2)} className={styles.changeBtn}>
+                  <button type="button" onClick={() => goToStep(2)} className={styles.changeBtn}>
                     Change Items
                   </button>
                 </div>
               </div>
 
-              <div className={styles.inputGroup} style={{ marginTop: '1rem' }}>
-                <label className={styles.label}>Grade Group {user?.role === 'manager' && <span style={{ color: 'var(--error)' }}>*</span>}</label>
-                {user?.role === 'manager' ? (
+              {user?.role === 'manager' && (
+                <div className={styles.inputGroup} style={{ marginTop: '1rem' }}>
+                  <label className={styles.label}>Grade Group <span style={{ color: 'var(--error)' }}>*</span></label>
                   <select
                     className={styles.input}
                     value={gradegroup}
@@ -692,8 +697,8 @@ export default function NewRequest() {
                       <option key={group} value={group}>{group}</option>
                     ))}
                   </select>
-                ) : null}
-              </div>
+                </div>
+              )}
 
               <div className={styles.inputGroup} style={{ marginTop: '1rem' }}>
                 <label className={styles.label}>Notes / Special Requests (Optional)</label>
@@ -709,7 +714,7 @@ export default function NewRequest() {
               <div className={styles.actions}>
                 <button
                   type="button"
-                  onClick={() => setStep(2)}
+                  onClick={() => goToStep(2)}
                   className={styles.cancelBtn}
                 >
                   ← Back to Items

@@ -339,6 +339,28 @@
     grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
     gap: 1rem;
   }
+  .filterBar {
+    gap: 0.6rem;
+  }
+  .searchInput {
+    flex: 1 1 100%;
+    min-width: 0;
+    font-size: 16px;
+  }
+  .categorySelect {
+    flex: 1;
+    min-width: 0;
+    font-size: 16px;
+  }
+  .editBtn,
+  .deactivateBtn,
+  .activateBtn,
+  .historyBtn {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
 }
 @media (max-width: 480px) {
   .container {

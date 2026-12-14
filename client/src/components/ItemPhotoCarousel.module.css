@@ -16,6 +16,7 @@
   scrollbar-width: none;
   -ms-overflow-style: none;
   -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
 }
 
 .track::-webkit-scrollbar {
@@ -114,4 +115,22 @@
 .dotActive {
   background: #ffffff;
   transform: scale(1.25);
+}
+
+@media (max-width: 768px) {
+  .navBtn {
+    width: 34px;
+    height: 34px;
+    font-size: 1.3rem;
+  }
+
+  .dots {
+    gap: 0.45rem;
+    padding: 0.3rem 0.6rem;
+  }
+
+  .dot {
+    width: 9px;
+    height: 9px;
+  }
 }
