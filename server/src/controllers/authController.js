@@ -9,9 +9,10 @@ const createUser = async (req, res, role) => {
   try {
     const { full_name, gmail, password, phone, gradegroup } = req.body;
     const trimmedFullName = full_name?.trim();
+    const normalizedGmail = gmail?.trim().toLowerCase();
 
     // ── Validate required fields ──────────────────────────────────────────────
-    if (!trimmedFullName || !gmail || !password || !phone || !gradegroup) {
+    if (!trimmedFullName || !normalizedGmail || !password || !phone || !gradegroup) {
       return res.status(400).json({ error: 'full_name, gmail, password, phone, and grade_group are required' });
     }
 
@@ -23,7 +24,7 @@ const createUser = async (req, res, role) => {
     const { data: existing, error: lookupError } = await supabase
       .from('users')
       .select('id')
-      .eq('gmail', gmail)
+      .ilike('gmail', normalizedGmail)
       .maybeSingle();
 
     if (lookupError) {
@@ -39,7 +40,7 @@ const createUser = async (req, res, role) => {
 
     const { data: newUser, error: insertError } = await supabase
       .from('users')
-      .insert({ full_name: trimmedFullName, gmail, password_hash, phone, role, gradegroup })
+      .insert({ full_name: trimmedFullName, gmail: normalizedGmail, password_hash, phone, role, gradegroup })
       .select('id, full_name, gmail, role, gradegroup')
       .single();
 
@@ -80,9 +81,10 @@ const registerManager = (req, res) => createUser(req, res, 'manager');
 const login = async (req, res) => {
   try {
     const { gmail, password } = req.body;
+    const normalizedGmail = gmail?.trim().toLowerCase();
 
     // ── Validate required fields ──────────────────────────────────────────────
-    if (!gmail || !password) {
+    if (!normalizedGmail || !password) {
       return res.status(400).json({ error: 'gmail and password are required' });
     }
 
@@ -90,7 +92,7 @@ const login = async (req, res) => {
     const { data: user, error } = await supabase
       .from('users')
       .select('id, full_name, gmail, password_hash, role, phone, gradegroup')
-      .eq('gmail', gmail)
+      .ilike('gmail', normalizedGmail)
       .maybeSingle();
 
     if (error) {
@@ -108,16 +110,18 @@ const login = async (req, res) => {
       return res.status(401).json({ error: 'Invalid gmail or password' });
     }
 
+    const normalizedUserGmail = user.gmail.toLowerCase();
+
     // ── Issue JWT ─────────────────────────────────────────────────────────────
     const token = jwt.sign(
-      { id: user.id, gmail: user.gmail, role: user.role },
+      { id: user.id, gmail: normalizedUserGmail, role: user.role },
       process.env.JWT_SECRET,
       { expiresIn: JWT_EXPIRES_IN }
     );
 
     return res.status(200).json({
       token,
-      user: { id: user.id, full_name: user.full_name, gmail: user.gmail, role: user.role, phone: user.phone, gradegroup: user.gradegroup },
+      user: { id: user.id, full_name: user.full_name, gmail: normalizedUserGmail, role: user.role, phone: user.phone, gradegroup: user.gradegroup },
     });
   } catch (err) {
     console.error('login error:', err);
