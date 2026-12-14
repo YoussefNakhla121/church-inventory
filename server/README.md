@@ -251,3 +251,38 @@ Returns: `{ success: boolean, request_id?: uuid, conflicts?: [...] }`
 Deploy the `change_request_status(p_request_id uuid, p_new_status text)` PostgreSQL
 function in Supabase. It handles manager status changes and availability checks when
 reactivating requests.
+
+---
+
+## v2 interface (December 2026)
+
+The new design in `../client` uses the same database and the same endpoints as before, plus a few new ones in
+`src/routes/v2.js`. **Before deploying it, run `sql/2026-12-v2-interface.sql` once in the Supabase SQL editor.**
+It only adds optional columns (`users.title`, `users.is_coordinator`, `items.name_en`, `items.more_photos`,
+`requests.paid`, `requests.paid_at`), so the previous interface keeps working.
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /api/catalog?start=&end=` | anyone | Items with availability for a window (default: right now). Prices only for coordinators and managers. `all=1` (managers) includes deleted items. |
+| `GET /api/meta` | anyone | Grade groups and item categories |
+| `GET /api/auth/me` | signed in | Current user (fresh role and coordinator flag; returns a new token if the role changed) |
+| `GET /api/my-requests` | signed in | Own requests with items, times, status (fee for coordinators) |
+| `GET /api/requests/:id/view` | owner / manager | One request in the same shape |
+| `GET /api/ledger` | coordinator | Requests billed to their grade group, with paid / due |
+| `GET /api/items/:id/history` | coordinator / manager | Every request that included the item + its condition reports |
+| `GET /api/admin/requests?status=` | manager | `active` (approved + prepared), `approved`, `prepared`, `completed`, `cancelled`, `rejected` |
+| `POST /api/admin/items`, `PATCH /api/admin/items/:id` | manager | JSON item with up to 10 photo paths and duplicate-name check |
+| `POST /api/admin/upload` | manager | One compressed photo as a data URL (≤ 1 MB) → storage path |
+| `POST /api/admin/import/check`, `POST /api/admin/import` | manager | Excel import with duplicate check (أ/ا، ة/ه، ى/ي، spaces…) |
+| `GET /api/admin/billing`, `POST /api/admin/billing/settle` | manager | Unpaid totals per grade group, mark as paid |
+| `GET /api/admin/users`, `PATCH /api/admin/users/:id`, `POST /api/admin/users/:id/reset-password` | manager | Roles (servant / coordinator / manager), grade group, title, password |
+| `GET /api/keepalive` | Vercel cron | Daily ping so the free Supabase project never pauses |
+
+Coordinators are requesters with `is_coordinator = true`, so nothing changes for the existing role checks.
+
+Extra environment variables (optional):
+
+| Variable | Description |
+|---|---|
+| `CLIENT_URL` | Frontend address(es) allowed by CORS, comma separated (default `https://wsa2l-el-2daa7.vercel.app`) |
+| `CLIENT_ORIGIN_PATTERN` | Regular expression for extra allowed origins, e.g. Vercel previews: `^https://wsa2l-el-2daa7-.*\.vercel\.app$` |

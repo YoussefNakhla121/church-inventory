@@ -7,16 +7,28 @@ const requestRoutes = require('./routes/requests');
 const commentRoutes = require('./routes/comments');
 const conditionReportRoutes = require('./routes/conditionReports');
 const gradeGroupsRoutes = require('./routes/gradeGroups');
+const v2Routes = require('./routes/v2');
 
 
 const app = express();
 
 // ─── Middleware ───────────────────────────────────────────────────────────────
+// CLIENT_URL may list several sites, comma separated (e.g. the live site and a preview).
+// CLIENT_ORIGIN_PATTERN (optional regex) allows Vercel preview URLs of the frontend.
 const canonicalFrontendUrl = process.env.CLIENT_URL || 'https://wsa2l-el-2daa7.vercel.app';
 const allowedOrigins = [
-  canonicalFrontendUrl,
-  'http://localhost:5173'
+  ...canonicalFrontendUrl.split(',').map((u) => u.trim()).filter(Boolean).map((u) => {
+    try { return new URL(u).origin; } catch { return u; }
+  }),
+  'http://localhost:5173',
+  'http://localhost:4173'
 ];
+let originPattern = null;
+try {
+  originPattern = process.env.CLIENT_ORIGIN_PATTERN ? new RegExp(process.env.CLIENT_ORIGIN_PATTERN) : null;
+} catch (error) {
+  console.warn('WARNING: CLIENT_ORIGIN_PATTERN is not a valid regular expression — ignored.');
+}
 
 const corsOptions = {
   origin: (origin, callback) => {
@@ -29,7 +41,7 @@ const corsOptions = {
     try {
       const parsedOrigin = new URL(normalizedOrigin).origin;
 
-      if (allowedOrigins.includes(parsedOrigin)) {
+      if (allowedOrigins.includes(parsedOrigin) || (originPattern && originPattern.test(parsedOrigin))) {
         return callback(null, true);
       }
     } catch (error) {
@@ -47,7 +59,8 @@ const corsOptions = {
 
 app.options('*', cors(corsOptions));
 app.use(cors(corsOptions));
-app.use(express.json());
+// 2 MB: item photos are sent as compressed data URLs (≤ 1 MB each).
+app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 app.get('/', (req, res) => {
@@ -61,6 +74,8 @@ app.use('/api/gradegroups', gradeGroupsRoutes);
 app.use('/api/requests', requestRoutes);
 app.use('/api/requests', commentRoutes);
 app.use('/api/requests', conditionReportRoutes);
+// v2 interface: catalogue, item history, ministry accounts, billing, users, Excel import, keep-alive.
+app.use('/api', v2Routes);
 
 // ─── 404 catch-all ────────────────────────────────────────────────────────────
 app.use((req, res) => {
