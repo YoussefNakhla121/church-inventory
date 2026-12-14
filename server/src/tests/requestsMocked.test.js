@@ -75,6 +75,33 @@ describe('mocked requests API', () => {
     expect(response.body).not.toHaveProperty('requester_id');
   });
 
+  // This proves request item photos expand both photo_url and photo_url_2.
+  it('expands both photo_url and photo_url_2 on request items', async () => {
+    vi.spyOn(supabase.storage, 'from').mockReturnValue({
+      getPublicUrl: (filePath) => ({
+        data: { publicUrl: `https://example.supabase.co/storage/v1/object/public/item-photos/${filePath}` },
+      }),
+    });
+    mockTables(supabase, {
+      requests: fakeQuery({
+        data: requestRows({
+          request_items: [
+            {
+              id: 'ri-1',
+              quantity_requested: 1,
+              items: { id: 'i1', name: 'Mic', photo_url: 'a.jpg', photo_url_2: 'b.jpg' },
+            },
+          ],
+        }),
+        error: null,
+      }),
+    });
+    const response = await request(app).get(`/api/requests/${requestId}`).set(authHeader());
+    expect(response.status).toBe(200);
+    expect(response.body.request_items[0].items.photo_url).toMatch(/\/item-photos\/a\.jpg$/);
+    expect(response.body.request_items[0].items.photo_url_2).toMatch(/\/item-photos\/b\.jpg$/);
+  });
+
   // This proves missing requests return 404.
   it('returns 404 for a missing request', async () => {
     mockTables(supabase, { requests: fakeQuery({ data: null, error: null }) });

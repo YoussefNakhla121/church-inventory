@@ -1,16 +1,12 @@
 import styles from './ItemCard.module.css';
 import { useAuth } from '../context/AuthContext';
+import ItemPhotoCarousel from './ItemPhotoCarousel';
 
 export default function ItemCard({ item, actions, children, onPhotoClick }) {
   const { user } = useAuth();
   const showPrice = user?.role === 'manager';
-  const { name, description, total_quantity, category, photo_url, is_active, price } = item;
-
-  const handlePhotoClick = () => {
-    if (onPhotoClick && photo_url) {
-      onPhotoClick();
-    }
-  };
+  const { name, description, total_quantity, category, photo_url, photo_url_2, is_active, price } = item;
+  const photos = [photo_url, photo_url_2].filter(Boolean);
 
   return (
     <div className={styles.card}>
@@ -20,25 +16,19 @@ export default function ItemCard({ item, actions, children, onPhotoClick }) {
             <span className={styles.inactiveBadge}>Inactive</span>
           </div>
         )}
-        {photo_url ? (
-          <>
-            <img
-              src={photo_url}
-              alt={name}
-              loading="lazy"
-              decoding="async"
-              className={styles.image}
-              onClick={handlePhotoClick}
-              style={{ cursor: onPhotoClick ? 'zoom-in' : 'default' }}
-            />
-            <div className={styles.imageGradient} />
-          </>
-        ) : (
-          <div className={styles.placeholderImage}>
-            <span>📦</span>
-            <span className={styles.placeholderText}>{category || 'Item'}</span>
-          </div>
-        )}
+        <ItemPhotoCarousel
+          photos={photos}
+          alt={name}
+          onPhotoClick={onPhotoClick}
+          imageClassName={styles.image}
+          showGradient
+          placeholder={
+            <div className={styles.placeholderImage}>
+              <span>📦</span>
+              <span className={styles.placeholderText}>{category || 'Item'}</span>
+            </div>
+          }
+        />
       </div>
 
       <div className={styles.content}>

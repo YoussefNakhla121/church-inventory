@@ -103,6 +103,19 @@
   box-shadow: 0 0 0 2px var(--primary-glow);
 }
 
+.photoGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1.25rem;
+}
+
+.photoPreviewBox {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
 .photoPreview {
   width: 120px;
   height: 120px;
@@ -110,6 +123,23 @@
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
   margin-top: 0.5rem;
+}
+
+.removePhotoBtn {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--error);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.3rem 0.65rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.removePhotoBtn:hover:not(:disabled) {
+  background: var(--error-light);
+  border-color: rgba(239, 68, 68, 0.35);
 }
 
 .compressionNote {

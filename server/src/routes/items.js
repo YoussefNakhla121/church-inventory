@@ -26,6 +26,11 @@ const upload = multer({
   },
 });
 
+const uploadItemPhotos = upload.fields([
+  { name: 'photo', maxCount: 1 },
+  { name: 'photo_2', maxCount: 1 },
+]);
+
 // ── Public-ish routes (still require login) ───────────────────────────────────
 router.get('/', auth, getItems);
 router.get('/availability', auth, getItemsAvailability);
@@ -33,8 +38,8 @@ router.get('/:id/availability', auth, getItemAvailability);
 
 // ── Manager-only routes ───────────────────────────────────────────────────────
 router.get('/:id/condition-history', auth, requireManager, getItemConditionHistory);
-router.post('/', auth, requireManager, upload.single('photo'), createItem);
-router.patch('/:id', auth, requireManager, upload.single('photo'), updateItem);
+router.post('/', auth, requireManager, uploadItemPhotos, createItem);
+router.patch('/:id', auth, requireManager, uploadItemPhotos, updateItem);
 router.patch('/:id/deactivate', auth, requireManager, deactivateItem);
 router.patch('/:id/reactivate', auth, requireManager, reactivateItem);
 

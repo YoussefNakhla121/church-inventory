@@ -5,6 +5,7 @@ import { getItems, getItemsAvailability } from '../../api/items';
 import { createRequest } from '../../api/requests';
 import { getGradeGroups } from '../../api/auth';
 import ImageLightbox from '../../components/ImageLightbox';
+import ItemPhotoCarousel from '../../components/ItemPhotoCarousel';
 import styles from './NewRequest.module.css';
 
 const formatLocalDateString = (value) => {
@@ -41,7 +42,7 @@ export default function NewRequest() {
   const [gradeGroups, setGradeGroups] = useState([]);
 
   // Lightbox state
-  const [lightbox, setLightbox] = useState({ isOpen: false, src: '', alt: '' });
+  const [lightbox, setLightbox] = useState({ isOpen: false, images: [], initialIndex: 0, alt: '' });
   
   // UI States
   const [loading, setLoading] = useState(false);
@@ -340,7 +341,8 @@ export default function NewRequest() {
         qty,
         name: item?.name || 'Unknown Item',
         category: item?.category,
-        photo_url: item?.photo_url
+        photo_url: item?.photo_url,
+        photo_url_2: item?.photo_url_2
       };
     });
   };
@@ -539,19 +541,15 @@ export default function NewRequest() {
                       return (
                         <div key={item.id} className={`${styles.itemCard} ${selectedQty > 0 ? styles.itemCardSelected : ''}`}>
                           <div className={styles.itemImageContainer}>
-                            {item.photo_url ? (
-                              <img
-                                src={item.photo_url}
-                                alt={item.name}
-                                loading="lazy"
-                                decoding="async"
-                                className={styles.itemImage}
-                                onClick={() => setLightbox({ isOpen: true, src: item.photo_url, alt: item.name })}
-                                style={{ cursor: 'zoom-in' }}
-                              />
-                            ) : (
-                              <div className={styles.itemPlaceholder}>📦</div>
-                            )}
+                            <ItemPhotoCarousel
+                              photos={[item.photo_url, item.photo_url_2]}
+                              alt={item.name}
+                              imageClassName={styles.itemImage}
+                              onPhotoClick={(index, photos) =>
+                                setLightbox({ isOpen: true, images: photos, initialIndex: index, alt: item.name })
+                              }
+                              placeholder={<div className={styles.itemPlaceholder}>📦</div>}
+                            />
                           </div>
                           <div className={styles.itemInfo}>
                             {item.category && <span className={styles.categoryChip}>{item.category}</span>}
@@ -701,10 +699,11 @@ export default function NewRequest() {
       )}
 
       <ImageLightbox
-        src={lightbox.src}
+        images={lightbox.images}
+        initialIndex={lightbox.initialIndex}
         alt={lightbox.alt}
         isOpen={lightbox.isOpen}
-        onClose={() => setLightbox({ isOpen: false, src: '', alt: '' })}
+        onClose={() => setLightbox({ isOpen: false, images: [], initialIndex: 0, alt: '' })}
       />
     </div>
   );

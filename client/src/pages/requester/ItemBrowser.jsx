@@ -13,7 +13,7 @@ export default function ItemBrowser() {
   const [error, setError] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
-  const [lightbox, setLightbox] = useState({ isOpen: false, src: '', alt: '' });
+  const [lightbox, setLightbox] = useState({ isOpen: false, images: [], initialIndex: 0, alt: '' });
 
   useEffect(() => {
     const fetchItems = async () => {
@@ -115,17 +115,20 @@ export default function ItemBrowser() {
             <ItemCard
               key={item.id}
               item={item}
-              onPhotoClick={() => setLightbox({ isOpen: true, src: item.photo_url, alt: item.name })}
+              onPhotoClick={(index, photos) =>
+                setLightbox({ isOpen: true, images: photos, initialIndex: index, alt: item.name })
+              }
             />
           ))
         )}
       </div>
 
       <ImageLightbox
-        src={lightbox.src}
+        images={lightbox.images}
+        initialIndex={lightbox.initialIndex}
         alt={lightbox.alt}
         isOpen={lightbox.isOpen}
-        onClose={() => setLightbox({ isOpen: false, src: '', alt: '' })}
+        onClose={() => setLightbox({ isOpen: false, images: [], initialIndex: 0, alt: '' })}
       />
     </div>
   );

@@ -13,7 +13,7 @@ export default function ItemManagement() {
 
   // Undo/status change tracking state
   const [successMsg, setSuccessMsg] = useState(null);
-  const [lightbox, setLightbox] = useState({ isOpen: false, src: '', alt: '' });
+  const [lightbox, setLightbox] = useState({ isOpen: false, images: [], initialIndex: 0, alt: '' });
 
   const fetchItems = async () => {
     try {
@@ -118,7 +118,9 @@ export default function ItemManagement() {
             <ItemCard
               key={item.id}
               item={item}
-              onPhotoClick={() => setLightbox({ isOpen: true, src: item.photo_url, alt: item.name })}
+              onPhotoClick={(index, photos) =>
+                setLightbox({ isOpen: true, images: photos, initialIndex: index, alt: item.name })
+              }
               actions={
                 <div className={styles.cardActionGroup}>
                   <div className={styles.cardRow}>
@@ -152,10 +154,11 @@ export default function ItemManagement() {
       )}
 
       <ImageLightbox
-        src={lightbox.src}
+        images={lightbox.images}
+        initialIndex={lightbox.initialIndex}
         alt={lightbox.alt}
         isOpen={lightbox.isOpen}
-        onClose={() => setLightbox({ isOpen: false, src: '', alt: '' })}
+        onClose={() => setLightbox({ isOpen: false, images: [], initialIndex: 0, alt: '' })}
       />
     </div>
   );

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import imageCompression from 'browser-image-compression';
 import { getItemsAll, createItem, updateItem } from '../../api/items';
@@ -16,6 +16,13 @@ export default function ItemForm() {
   const [price, setPrice] = useState('');
   const [photo, setPhoto] = useState(null);
   const [photoPreview, setPhotoPreview] = useState('');
+  const [removePhoto, setRemovePhoto] = useState(false);
+  const [photo2, setPhoto2] = useState(null);
+  const [photo2Preview, setPhoto2Preview] = useState('');
+  const [removePhoto2, setRemovePhoto2] = useState(false);
+
+  const photoInputRef = useRef(null);
+  const photo2InputRef = useRef(null);
 
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(isEditMode);
@@ -41,6 +48,9 @@ export default function ItemForm() {
             if (found.photo_url) {
               setPhotoPreview(found.photo_url);
             }
+            if (found.photo_url_2) {
+              setPhoto2Preview(found.photo_url_2);
+            }
           }
         } catch (err) {
           console.error('Failed to load item:', err);
@@ -53,11 +63,51 @@ export default function ItemForm() {
     }
   }, [id, isEditMode]);
 
-  const handlePhotoChange = (e) => {
+  const handlePhotoChange = (e, slot) => {
     const file = e.target.files[0];
-    if (file) {
+    if (!file) return;
+    const previewUrl = URL.createObjectURL(file);
+    if (slot === 1) {
       setPhoto(file);
-      setPhotoPreview(URL.createObjectURL(file));
+      setPhotoPreview(previewUrl);
+      setRemovePhoto(false);
+    } else {
+      setPhoto2(file);
+      setPhoto2Preview(previewUrl);
+      setRemovePhoto2(false);
+    }
+  };
+
+  const handleRemovePhoto = (slot) => {
+    if (slot === 1) {
+      setPhoto(null);
+      setPhotoPreview('');
+      setRemovePhoto(isEditMode);
+      if (photoInputRef.current) photoInputRef.current.value = '';
+    } else {
+      setPhoto2(null);
+      setPhoto2Preview('');
+      setRemovePhoto2(isEditMode);
+      if (photo2InputRef.current) photo2InputRef.current.value = '';
+    }
+  };
+
+  const compressPhotoIfNeeded = async (file) => {
+    if (!file) return null;
+    try {
+      const options = {
+        maxSizeMB: 0.3, // 300 KB limit
+        maxWidthOrHeight: 800, // max 800px width or height
+        useWebWorker: true,
+      };
+      const compressed = await imageCompression(file, options);
+      return new File([compressed], file.name, {
+        type: file.type,
+        lastModified: Date.now(),
+      });
+    } catch (compErr) {
+      console.warn('Image compression failed, proceeding with original file:', compErr);
+      return file;
     }
   };
 
@@ -70,26 +120,15 @@ export default function ItemForm() {
       setError(null);
 
       let fileToUpload = photo;
+      let file2ToUpload = photo2;
 
-      // Compress photo if selected
-      if (photo) {
+      if (photo || photo2) {
         try {
           setCompressing(true);
-          const options = {
-            maxSizeMB: 0.3, // 300 KB limit
-            maxWidthOrHeight: 800, // max 800px width or height
-            useWebWorker: true,
-          };
-          const compressed = await imageCompression(photo, options);
-          // Convert Blob back to File preserving original name
-          fileToUpload = new File([compressed], photo.name, {
-            type: photo.type,
-            lastModified: Date.now(),
-          });
-        } catch (compErr) {
-          console.warn('Image compression failed, proceeding with original file:', compErr);
-          // fallback to original uncompressed photo
-          fileToUpload = photo;
+          [fileToUpload, file2ToUpload] = await Promise.all([
+            compressPhotoIfNeeded(photo),
+            compressPhotoIfNeeded(photo2),
+          ]);
         } finally {
           setCompressing(false);
         }
@@ -112,6 +151,14 @@ export default function ItemForm() {
 
       if (fileToUpload) {
         formData.append('photo', fileToUpload);
+      } else if (isEditMode && removePhoto) {
+        formData.append('remove_photo', 'true');
+      }
+
+      if (file2ToUpload) {
+        formData.append('photo_2', file2ToUpload);
+      } else if (isEditMode && removePhoto2) {
+        formData.append('remove_photo_2', 'true');
       }
 
       if (isEditMode) {
@@ -239,30 +286,74 @@ export default function ItemForm() {
             />
           </div>
 
-          <div className={styles.inputGroup}>
-            <label className={styles.label} htmlFor="photo">
-              Item Photo (Optional)
-            </label>
-            <input
-              id="photo"
-              type="file"
-              accept="image/*"
-              onChange={handlePhotoChange}
-              disabled={loading}
-            />
-            {photoPreview && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                <img
-                  src={photoPreview}
-                  alt="Item Preview"
-                  className={styles.photoPreview}
-                />
-                <span className={styles.compressionNote}>
-                  Image will be compressed under 300KB automatically before upload.
-                </span>
-              </div>
-            )}
+          <div className={styles.photoGrid}>
+            <div className={styles.inputGroup}>
+              <label className={styles.label} htmlFor="photo">
+                Item Photo 1 (Optional)
+              </label>
+              <input
+                ref={photoInputRef}
+                id="photo"
+                type="file"
+                accept="image/*"
+                onChange={(e) => handlePhotoChange(e, 1)}
+                disabled={loading}
+              />
+              {photoPreview && (
+                <div className={styles.photoPreviewBox}>
+                  <img
+                    src={photoPreview}
+                    alt="Item Photo 1 Preview"
+                    className={styles.photoPreview}
+                  />
+                  <button
+                    type="button"
+                    className={styles.removePhotoBtn}
+                    onClick={() => handleRemovePhoto(1)}
+                    disabled={loading}
+                  >
+                    Remove photo
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className={styles.inputGroup}>
+              <label className={styles.label} htmlFor="photo_2">
+                Item Photo 2 (Optional)
+              </label>
+              <input
+                ref={photo2InputRef}
+                id="photo_2"
+                type="file"
+                accept="image/*"
+                onChange={(e) => handlePhotoChange(e, 2)}
+                disabled={loading}
+              />
+              {photo2Preview && (
+                <div className={styles.photoPreviewBox}>
+                  <img
+                    src={photo2Preview}
+                    alt="Item Photo 2 Preview"
+                    className={styles.photoPreview}
+                  />
+                  <button
+                    type="button"
+                    className={styles.removePhotoBtn}
+                    onClick={() => handleRemovePhoto(2)}
+                    disabled={loading}
+                  >
+                    Remove photo
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
+          {(photoPreview || photo2Preview) && (
+            <span className={styles.compressionNote}>
+              Images will be compressed under 300KB automatically before upload.
+            </span>
+          )}
 
           <div className={styles.actions}>
             <button

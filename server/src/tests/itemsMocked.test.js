@@ -108,4 +108,101 @@ describe('mocked items API', () => {
     expect(response.status).toBe(200);
     expect(update.update).toHaveBeenCalledWith({ is_active: true });
   });
+
+  // This proves items can be created with both photo and photo_2, or with only one photo.
+  it('creates an item with two photos and expands both URLs', async () => {
+    const upload = vi.fn()
+      .mockResolvedValueOnce({ data: { path: 'first.jpg' }, error: null })
+      .mockResolvedValueOnce({ data: { path: 'second.png' }, error: null });
+    const getPublicUrl = vi.fn((filePath) => ({
+      data: { publicUrl: `https://example.supabase.co/storage/v1/object/public/item-photos/${filePath}` },
+    }));
+    vi.spyOn(supabase.storage, 'from').mockReturnValue({ upload, getPublicUrl });
+
+    const insert = fakeQuery({
+      data: {
+        id: 'new-item',
+        name: 'Projector',
+        total_quantity: 2,
+        price: 50,
+        photo_url: 'first.jpg',
+        photo_url_2: 'second.png',
+        is_active: true,
+      },
+      error: null,
+    });
+    mockTables(supabase, { items: insert });
+
+    const response = await request(app)
+      .post('/api/items')
+      .set(authHeader('manager'))
+      .field('name', 'Projector')
+      .field('total_quantity', '2')
+      .field('price', '50')
+      .attach('photo', Buffer.from('img1'), { filename: 'one.jpg', contentType: 'image/jpeg' })
+      .attach('photo_2', Buffer.from('img2'), { filename: 'two.png', contentType: 'image/png' });
+
+    expect(response.status).toBe(201);
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(insert.insert).toHaveBeenCalledWith(expect.objectContaining({
+      photo_url: 'first.jpg',
+      photo_url_2: 'second.png',
+    }));
+    expect(response.body.photo_url).toBe('https://example.supabase.co/storage/v1/object/public/item-photos/first.jpg');
+    expect(response.body.photo_url_2).toBe('https://example.supabase.co/storage/v1/object/public/item-photos/second.png');
+  });
+
+  // This proves updating an item can replace photo_2 and remove photo_url_2 cleanly.
+  it('updates photo_2 and removes old photo_url_2 from storage', async () => {
+    const upload = vi.fn().mockResolvedValue({ data: { path: 'new-two.jpg' }, error: null });
+    const remove = vi.fn().mockResolvedValue({ error: null });
+    const getPublicUrl = vi.fn((filePath) => ({
+      data: { publicUrl: `https://example.supabase.co/storage/v1/object/public/item-photos/${filePath}` },
+    }));
+    vi.spyOn(supabase.storage, 'from').mockReturnValue({ upload, remove, getPublicUrl });
+
+    const update = fakeQuery({
+      data: { id: 'i1', name: 'Chair', photo_url: 'one.jpg', photo_url_2: 'new-two.jpg' },
+      error: null,
+    });
+    mockTables(supabase, {
+      items: [fakeQuery({ data: { id: 'i1', photo_url: 'one.jpg', photo_url_2: 'old-two.jpg' }, error: null }), update],
+    });
+
+    const response = await request(app)
+      .patch('/api/items/i1')
+      .set(authHeader('manager'))
+      .attach('photo_2', Buffer.from('img2'), { filename: 'two.jpg', contentType: 'image/jpeg' });
+
+    expect(response.status).toBe(200);
+    expect(update.update).toHaveBeenCalledWith({ photo_url_2: 'new-two.jpg' });
+    expect(remove).toHaveBeenCalledWith(['old-two.jpg']);
+    expect(response.body.photo_url_2).toBe('https://example.supabase.co/storage/v1/object/public/item-photos/new-two.jpg');
+  });
+
+  it('removes photo_2 when remove_photo_2 is true', async () => {
+    const remove = vi.fn().mockResolvedValue({ error: null });
+    const getPublicUrl = vi.fn((filePath) => ({
+      data: { publicUrl: `https://example.supabase.co/storage/v1/object/public/item-photos/${filePath}` },
+    }));
+    vi.spyOn(supabase.storage, 'from').mockReturnValue({ remove, getPublicUrl });
+
+    const update = fakeQuery({
+      data: { id: 'i1', name: 'Chair', photo_url: 'one.jpg', photo_url_2: null },
+      error: null,
+    });
+    mockTables(supabase, {
+      items: [fakeQuery({ data: { id: 'i1', photo_url: 'one.jpg', photo_url_2: 'old-two.jpg' }, error: null }), update],
+    });
+
+    const response = await request(app)
+      .patch('/api/items/i1')
+      .set(authHeader('manager'))
+      .send({ remove_photo_2: 'true' });
+
+    expect(response.status).toBe(200);
+    expect(update.update).toHaveBeenCalledWith({ photo_url_2: null });
+    expect(remove).toHaveBeenCalledWith(['old-two.jpg']);
+    expect(response.body.photo_url_2).toBeNull();
+  });
 });
