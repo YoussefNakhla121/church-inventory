@@ -1,65 +1,29 @@
-# Church Inventory Reservation System — Frontend
+# Church Inventory — Frontend (v2 interface)
 
-This is the complete React (Vite) frontend for the Church Inventory Reservation System. It allows church members (Requesters) to browse items and submit reservation requests, and inventory coordinators (Managers) to oversee requests, prepare items, and track item condition histories.
+The new design (خدمة وسائل الإيضاح): Arabic by default with an English switch, React 18 + Vite + Tailwind.
+It talks to the API in `../server` and keeps every feature of the previous interface.
 
-## Tech Stack
-- **Framework**: React 19 (via Vite)
-- **Routing**: React Router v6 for clean routing and role-based guards
-- **API Client**: Axios with interceptors for token management and session expiration handling
-- **Image Compression**: `browser-image-compression` for frontend photo resizing before upload
-- **Styling**: Pure CSS Modules for scoped, performant layouts with an elegant Indigo & Amber church aesthetic
-- **Typography**: Google Font "Inter"
+## What people can do
 
-## Key Features Implemented
+| | Guest | Servant (خادم) | Coordinator (أمين خدمة) | A/V servants (manager) |
+|---|---|---|---|---|
+| Browse items and photos, see what is free now or at a chosen time | ✅ | ✅ | ✅ | ✅ |
+| Prices | | | ✅ | ✅ |
+| Request several items at once for a pick-up and return time (up to 90 days ahead) | → sign in | ✅ | ✅ | ✅ (chooses the ministry) |
+| My requests, cancel before it is prepared, comments on a request | | ✅ | ✅ | ✅ |
+| Ministry account (their grade group) + Excel download | | | ✅ | |
+| Item history and condition history | | | ✅ | ✅ |
+| Prepare / return / cancel / any status, condition reports, items, photos, Excel upload, restore deleted items, ministry billing, users and roles | | | | ✅ |
+| Edit own profile | | ✅ | ✅ | ✅ |
 
-### 🔓 Authentication
-- **Register / Login**: Custom registration supporting different user roles (`requester` or `manager`) and phone contact information.
-- **Route Protection**: Automated guards prevent unauthorized access:
-  - `ProtectedRoute` ensures only logged-in users access requester views.
-  - `ManagerRoute` guards administrator panels.
+## Setup
 
-### 📅 Requester Views
-- **Item Browser (`/`)**: Grid catalog showcasing active items with availability statuses. Features a date-time window picker to perform real-time queries.
-- **Quantity Selector**: Limits request counts to available window capacities dynamically.
-- **New Request Form (`/requests/new`)**: Summary review of selection, time window confirmation, purpose notes input, and conflict-check error notifications displaying overlapping booking details.
-- **My Requests (`/requests`)**: Reservation status timeline with options to cancel pending orders.
-- **Detailed Log (`/requests/:id`)**: Audit log containing details of the reservation, automatic rejection conflict breakdowns, and comment activity.
-
-### 🛠️ Manager Views
-- **Dashboard (`/manager`)**: Coordinate and filter all reservations by statuses: `approved`, `prepared`, `completed`, `cancelled`, and `rejected`.
-- **Request Management (`/manager/requests/:id`)**: Move reservation stages forward (`approved` &rarr; `prepared` &rarr; `completed`) and read/reply to comments.
-- **Condition Audit Form (`/manager/requests/:id/condition-report`)**: After items are returned, log return states (`good`, `damaged`, or `missing`) with optional assessment details.
-- **Item Management (`/manager/items`)**: Complete CRUD suite for registration, editing quantities, uploading photos (under 300KB), and soft-deactivating items with instant undo options.
-- **Condition History (`/manager/items/:id/history`)**: Audit trail tracking reports filed across all historic reservations for any inventory item.
-
-### 💬 Discussion System
-- **Comments Thread**: Real-time collaborative comment thread attached to every reservation request for direct communication between requesters and managers.
-
-## Getting Started
-
-### 1. Prerequisites
-Ensure you have the Express backend server running on `http://localhost:5000`.
-
-### 2. Environment Configuration
-Create a `.env` file in the root of the `client/` folder:
-```env
-VITE_API_URL=http://localhost:5000
-```
-
-### 3. Installation
-Install the project dependencies:
 ```bash
 npm install
+cp .env.example .env   # VITE_API_URL = the server's address, e.g. https://your-api.vercel.app (no /api at the end)
+npm run dev            # http://localhost:5173 — with VITE_API_URL empty, /api is proxied to http://localhost:5000
+npm run build          # production files in dist/
+npm run lint
 ```
 
-### 4. Running Locally
-Run the Vite development server:
-```bash
-npm run dev
-```
-
-### 5. Production Build
-Compile optimized static assets:
-```bash
-npm run build
-```
+On Vercel this folder is its own project (root directory `client`), with `VITE_API_URL` set as an environment variable.

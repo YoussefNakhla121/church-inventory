@@ -1,0 +1,84 @@
+import { useMemo, useState } from 'react';
+import { Search, CalendarClock, X, Check } from 'lucide-react';
+import { T } from '../lib/i18n.js';
+import { norm, TIME_MIN, TIME_MAX, TIME_STEP } from '../lib/text.js';
+import { ymd, addDays, atTime, fmtDate, fmtTime } from '../lib/format.js';
+import ItemCard from '../components/ItemCard.jsx';
+import Calendar from '../components/Calendar.jsx';
+import { Spinner, Btn, inputCls } from '../components/ui.jsx';
+
+const TIMES = []; for (let m = TIME_MIN; m <= TIME_MAX; m += TIME_STEP) TIMES.push(m);
+
+/** "Free at a certain time?" — shows availability for a chosen window instead of right now. */
+function WindowPicker({ win, onApply, onClear }) {
+  const [open, setOpen] = useState(false);
+  const [date, setDate] = useState(ymd(addDays(1))), [from, setFrom] = useState(10 * 60), [to, setTo] = useState(12 * 60);
+  if (!open) return (
+    <div className="flex flex-wrap items-center gap-2">
+      {win ? <span className="rounded-xl bg-brand-50 border border-brand-100 text-brand-700 font-bold px-3 min-h-[44px] inline-flex items-center gap-2">
+        <CalendarClock size={18} />{fmtDate(win.start)} · {fmtTime(win.start)} – {fmtTime(win.end)}
+        <button type="button" onClick={onClear} aria-label={T('رجوع للمتاح دلوقتي', 'Back to now')} className="w-8 h-8 rounded-lg hover:bg-white grid place-items-center"><X size={18} /></button>
+      </span> : null}
+      <button type="button" onClick={() => setOpen(true)} className="min-h-[44px] rounded-xl px-3 font-bold bg-white border-2 border-line hover:bg-sand inline-flex items-center gap-2">
+        <CalendarClock size={19} />{win ? T('غيّر الوقت', 'Change time') : T('متاح في وقت معيّن؟', 'Free at a certain time?')}</button>
+    </div>
+  );
+  const bad = to <= from;
+  return (
+    <div className="w-full rounded-2xl bg-white border border-line p-3 grid md:grid-cols-[1fr_1fr] gap-3 fade">
+      <Calendar value={date} onChange={setDate} />
+      <div>
+        <p className="font-bold mb-2">{T('شوف المتاح في يوم وساعة معينين', 'See what is free on a given day and time')}</p>
+        <div className="grid grid-cols-2 gap-3 mb-3">
+          <label><span className="block font-bold mb-1">{T('من الساعة', 'From')}</span>
+            <select className={inputCls} value={from} onChange={(e) => { const v = +e.target.value; setFrom(v); if (to <= v) setTo(Math.min(v + 120, TIME_MAX)); }}>{TIMES.slice(0, -1).map((m) => <option key={m} value={m}>{fmtTime(m)}</option>)}</select></label>
+          <label><span className="block font-bold mb-1">{T('إلى الساعة', 'To')}</span>
+            <select className={inputCls + (bad ? ' !border-bad' : '')} value={to} onChange={(e) => setTo(+e.target.value)}>{TIMES.slice(1).map((m) => <option key={m} value={m}>{fmtTime(m)}</option>)}</select></label>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <Btn icon={Check} disabled={bad} onClick={() => { onApply({ start: atTime(date, from).toISOString(), end: atTime(date, to).toISOString() }); setOpen(false); }}>{T('اعرض المتاح', 'Show')}</Btn>
+          <Btn kind="soft" onClick={() => setOpen(false)}>{T('رجوع', 'Back')}</Btn>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function Catalog({ items, categories, role, cart, win, onWindow, onOrder, onEdit, onDelete, onRestore, onHistory }) {
+  const [q, setQ] = useState(''), [cat, setCat] = useState('all'), [onlyAvail, setOnlyAvail] = useState(false);
+  const [limit, setLimit] = useState(48);
+  const inCart = useMemo(() => new Set((cart || []).map((c) => c.id)), [cart]);
+  const shown = useMemo(() => (items || []).filter((it) => it.is_active !== false && (cat === 'all' || it.category === cat) && (!onlyAvail || it.available > 0)
+    && (!q || norm(`${it.name_ar} ${it.name_en} ${it.category}`).includes(norm(q)))), [items, q, cat, onlyAvail]);
+  return (
+    <section className="max-w-[1240px] mx-auto px-4 py-5">
+      <div className="flex flex-col sm:flex-row gap-3 mb-3">
+        <div className="relative flex-1">
+          <Search className="absolute top-1/2 -translate-y-1/2 start-4 text-muted" />
+          <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setLimit(48); }} placeholder={T('دوّر بالاسم…', 'Search by name…')} aria-label={T('بحث', 'Search')}
+            className="w-full rounded-xl bg-white border border-line ps-12 pe-4 min-h-[52px] outline-none focus:border-brand" />
+        </div>
+        <select value={cat} onChange={(e) => { setCat(e.target.value); setLimit(48); }} aria-label={T('التصنيف', 'Category')} className="rounded-xl bg-white border border-line px-4 min-h-[52px] sm:w-72 outline-none focus:border-brand">
+          <option value="all">{T('كل التصنيفات', 'All categories')}</option>
+          {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 font-bold cursor-pointer min-h-[44px]">
+            <input type="checkbox" checked={onlyAvail} onChange={() => setOnlyAvail(!onlyAvail)} className="w-5 h-5 accent-[#C0602E]" />{win ? T('المتاح في الوقت ده بس', 'Free at that time only') : T('المتاح بس', 'Available only')}
+          </label>
+          <WindowPicker win={win} onApply={onWindow} onClear={() => onWindow(null)} />
+        </div>
+        {items && <span className="text-muted">{T(`${shown.length} أداة`, `${shown.length} items`)}</span>}
+      </div>
+      {!items ? <Spinner /> : shown.length ? <>
+        <div className="grid gap-5 grid-cols-[repeat(auto-fill,minmax(min(100%,270px),1fr))]">
+          {shown.slice(0, limit).map((it) => <ItemCard key={it.id} it={it} role={role} inCart={inCart.has(it.id)} windowNow={!win}
+            onOrder={onOrder} onEdit={onEdit} onDelete={onDelete} onRestore={onRestore} onHistory={onHistory} />)}
+        </div>
+        {shown.length > limit && <div className="text-center mt-6"><button onClick={() => setLimit(limit + 48)} className="min-h-[48px] rounded-xl px-6 font-bold bg-white border-2 border-line hover:bg-sand">{T(`عرض أكتر (${shown.length - limit} كمان)`, `Show more (${shown.length - limit} more)`)}</button></div>}
+      </> : <div className="text-center py-16 text-muted"><Search size={40} className="mx-auto mb-2" /><p className="text-lg font-bold">{T('مفيش نتايج', 'No results')}</p></div>}
+    </section>
+  );
+}

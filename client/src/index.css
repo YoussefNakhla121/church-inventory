@@ -1,0 +1,14 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* { min-width: 0; }
+body { margin: 0; background: #F5F0EA; color: #2B1A12; font-family: Cairo, Tahoma, sans-serif; font-size: 17px; line-height: 1.6; overflow-x: clip; }
+button, select, input, textarea { font: inherit; }
+:focus-visible { outline: 3px solid #C0602E; outline-offset: 2px; }
+.snap { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.snap::-webkit-scrollbar { display: none; }
+.snap > * { flex: 0 0 100%; scroll-snap-align: center; }
+.fade { animation: fade .18s ease-out; }
+@keyframes fade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
