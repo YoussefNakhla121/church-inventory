@@ -149,7 +149,7 @@ function UsersTable({ me, say, gradegroups }) {
   </>;
 }
 
-export default function Admin({ me, items, gradegroups, say, onAdd, onEdit, onDelete, onRestore, onImport, onHistory, onChanged, onOpen, version }) {
+export default function Admin({ me, items, gradegroups, schemaReady, say, onAdd, onEdit, onDelete, onRestore, onImport, onHistory, onChanged, onOpen, version }) {
   const [tab, setTab] = useState('orders');
   const tabs = [['orders', T('الطلبات', 'Bookings'), ClipboardList], ['items', T('الأدوات', 'Items'), Package], ['billing', T('حسابات الخدمات', 'Ministry accounts'), Receipt], ['users', T('المستخدمين', 'Users'), Users]];
   const activeCount = (items || []).filter((it) => it.is_active !== false).length;
@@ -159,6 +159,11 @@ export default function Admin({ me, items, gradegroups, say, onAdd, onEdit, onDe
         <h2 className="text-2xl font-extrabold">{T('لوحة الإدارة', 'Dashboard')}</h2>
         <div className="flex flex-wrap gap-2"><Btn icon={Plus} onClick={onAdd}>{T('إضافة أداة', 'Add item')}</Btn><Btn kind="dark" icon={FileSpreadsheet} onClick={onImport}>{T('رفع من Excel', 'Upload Excel')}</Btn></div>
       </div>
+      {schemaReady === false && <div className="mb-4 rounded-2xl bg-amber-50 border border-amber-200 p-4 text-amber-900">
+        <p className="font-extrabold">{T('خطوة واحدة ناقصة في قاعدة البيانات', 'One database step is missing')}</p>
+        <p className="text-[15px]">{T('علشان تشتغل حسابات الخدمات (مستحق / تم السداد)، أمين الخدمة، أنكل / ميس، الأسماء الإنجليزي المعدّلة، وأكتر من صورتين للأداة: افتح Supabase ← SQL Editor والصق ملف server/sql/2026-12-v2-interface.sql واضغط Run. باقي الموقع شغال عادي، والمزايا دي هتشتغل لوحدها خلال دقيقة.',
+          'To turn on ministry billing, coordinators, titles, custom English names and more than 2 photos per item: open Supabase → SQL Editor, paste server/sql/2026-12-v2-interface.sql and press Run. Everything else already works; these switch on by themselves within a minute.')}</p>
+      </div>}
       <div className="flex gap-2 overflow-x-auto pb-2 mb-4">{tabs.map(([k, l, Ic]) =>
         <button key={k} onClick={() => setTab(k)} className={`shrink-0 min-h-[48px] rounded-xl px-4 font-bold flex items-center gap-2 border-2 ${tab === k ? 'bg-brand-800 text-white border-brand-800' : 'bg-white border-line'}`}><Ic size={20} />{l}{k === 'items' && items && <span className={`rounded-full px-2 text-sm ${tab === k ? 'bg-white/20' : 'bg-sand'}`}>{activeCount}</span>}</button>)}</div>
       {tab === 'orders' && <Requests say={say} onChanged={onChanged} onOpen={onOpen} version={version} />}

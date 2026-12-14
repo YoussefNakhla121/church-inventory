@@ -18,6 +18,7 @@ const requireManager = require('../middleware/requireManager');
 const { uploadToStorage, photoUrl, removeFromStorage } = require('../utils/storage');
 const { invalidateItems, invalidateAvailability } = require('../utils/cacheKeys');
 const { norm, toEn } = require('../utils/text');
+const { schema, MIGRATION_MESSAGE } = require('../utils/schema');
 
 const router = express.Router();
 
@@ -77,11 +78,18 @@ const shapeItem = (i, me, available) => ({
   ...(canSeePrice(me) ? { price: Number(i.price || 0) } : {}),
 });
 
-const REQUEST_SELECT = `
-  id, requester_id, start_time, end_time, notes, status, gradegroup, total_price, paid, paid_at,
+/** Columns to read for a request; optional v2 columns only when the database has them. */
+const requestSelect = (sc) => `
+  id, requester_id, start_time, end_time, notes, status, gradegroup, total_price,${sc.paid ? ' paid, paid_at,' : ''}
   rejection_reason, rejection_detail, created_at,
-  requester:users!requests_requester_id_fkey ( id, full_name, gmail, phone, gradegroup, title ),
-  request_items ( id, quantity_requested, items ( id, name, name_en, photo_url ) )`;
+  requester:users!requests_requester_id_fkey ( id, full_name, gmail, phone, gradegroup${sc.title ? ', title' : ''} ),
+  request_items ( id, quantity_requested, items ( id, name,${sc.nameEn ? ' name_en,' : ''} photo_url ) )`;
+
+const needs = async (res, key) => {
+  const sc = await schema();
+  if (!sc[key]) { fail(res, 409, MIGRATION_MESSAGE, { code: 'NEEDS_MIGRATION' }); return null; }
+  return sc;
+};
 
 const shapeRequest = (r, { price, contact }) => ({
   id: r.id,
@@ -160,7 +168,7 @@ router.get('/meta', ah(async (_req, res) => {
   ]);
   const gradegroups = (must(groups) || []).map((g) => String(g.name || '').trim()).filter(Boolean);
   const categories = [...new Set((must(cats) || []).map((r) => r.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
-  res.json({ gradegroups, categories });
+  res.json({ gradegroups, categories, schema_ready: (await schema()).ready });
 }));
 
 // ── auth ─────────────────────────────────────────────────────────────────────
@@ -196,13 +204,15 @@ router.get('/items/:id/history', auth, requireCoordOrManager, ah(async (req, res
   const me = await loadMe(req);
   const links = must(await supabase.from('request_items').select('request_id').eq('item_id', req.params.id));
   const ids = [...new Set((links || []).map((l) => l.request_id))];
+  const cols = requestSelect(await schema());
   const requests = ids.length
-    ? must(await supabase.from('requests').select(REQUEST_SELECT).in('id', ids).not('status', 'in', '(cancelled,rejected)')
+    ? must(await supabase.from('requests').select(cols).in('id', ids).not('status', 'in', '(cancelled,rejected)')
       .order('start_time', { ascending: false }))
     : [];
+  const withTitle = (await schema()).title;
   const reports = must(await supabase
     .from('item_condition_reports')
-    .select('id, condition, notes, reported_at, request_id, reporter:users!item_condition_reports_reported_by_fkey ( id, full_name, title )')
+    .select(`id, condition, notes, reported_at, request_id, reporter:users!item_condition_reports_reported_by_fkey ( id, full_name${withTitle ? ', title' : ''} )`)
     .eq('item_id', req.params.id)
     .order('reported_at', { ascending: false }));
   res.json({
@@ -218,14 +228,16 @@ router.get('/items/:id/history', auth, requireCoordOrManager, ah(async (req, res
 // ── requests in the v2 shape ─────────────────────────────────────────────────
 router.get('/my-requests', auth, ah(async (req, res) => {
   const me = await loadMe(req);
-  const rows = must(await supabase.from('requests').select(REQUEST_SELECT).eq('requester_id', req.user.id)
+  const cols = requestSelect(await schema());
+  const rows = must(await supabase.from('requests').select(cols).eq('requester_id', req.user.id)
     .order('start_time', { ascending: false }).limit(500));
   res.json({ requests: (rows || []).map((r) => shapeRequest(r, { price: canSeePrice(me), contact: false })) });
 }));
 
 router.get('/requests/:id/view', auth, ah(async (req, res) => {
   const me = await loadMe(req);
-  const r = must(await supabase.from('requests').select(REQUEST_SELECT).eq('id', req.params.id).maybeSingle());
+  const cols = requestSelect(await schema());
+  const r = must(await supabase.from('requests').select(cols).eq('id', req.params.id).maybeSingle());
   if (!r || (!isManager(me) && r.requester_id !== req.user.id)) return fail(res, 404, 'Request not found');
   res.json({ request: shapeRequest(r, { price: canSeePrice(me), contact: isManager(me) }) });
 }));
@@ -235,7 +247,8 @@ router.get('/ledger', auth, ah(async (req, res) => {
   const me = await loadMe(req);
   if (!me?.is_coordinator) return fail(res, 403, 'Access denied: coordinators only');
   if (!me.gradegroup) return res.json({ requests: [] });
-  const rows = must(await supabase.from('requests').select(REQUEST_SELECT).in('status', BILLABLE)
+  const cols = requestSelect(await schema());
+  const rows = must(await supabase.from('requests').select(cols).in('status', BILLABLE)
     .order('start_time', { ascending: false }).limit(2000));
   res.json({
     requests: (rows || []).filter((r) => effectiveGradegroup(r) === me.gradegroup)
@@ -252,7 +265,8 @@ admin.get('/requests', ah(async (req, res) => {
   const map = { active: HOLDING, approved: ['approved'], prepared: ['prepared'], completed: ['completed'], cancelled: ['cancelled'], rejected: ['rejected'] };
   const statuses = map[req.query.status] || HOLDING;
   const done = !statuses.some((s) => HOLDING.includes(s));
-  const rows = must(await supabase.from('requests').select(REQUEST_SELECT).in('status', statuses)
+  const cols = requestSelect(await schema());
+  const rows = must(await supabase.from('requests').select(cols).in('status', statuses)
     .order('start_time', { ascending: !done }).limit(500));
   res.json({ requests: (rows || []).map((r) => shapeRequest(r, { price: true, contact: true })) });
 }));
@@ -308,8 +322,16 @@ const itemColumns = (b, partial = false) => {
   return out;
 };
 
+const checkItemColumns = async (res, cols) => {
+  const sc = await schema();
+  if (cols.name_en !== undefined && !sc.nameEn) { if (cols.name_en === null) delete cols.name_en; else { fail(res, 409, MIGRATION_MESSAGE + ' (custom English names)', { code: 'NEEDS_MIGRATION' }); return false; } }
+  if (cols.more_photos !== undefined && !sc.morePhotos) { if (!cols.more_photos.length) delete cols.more_photos; else { fail(res, 409, MIGRATION_MESSAGE + ' (more than 2 photos)', { code: 'NEEDS_MIGRATION' }); return false; } }
+  return true;
+};
+
 admin.post('/items', ah(async (req, res) => {
   const cols = itemColumns(req.body || {});
+  if (!(await checkItemColumns(res, cols))) return;
   const existing = await activeNames();
   if (existing.has(norm(cols.name))) return fail(res, 409, `الأداة دي موجودة بالفعل باسم «${existing.get(norm(cols.name))}»`, { code: 'DUPLICATE' });
   const row = must(await supabase.from('items').insert({ ...cols, is_active: true }).select().single());
@@ -319,6 +341,7 @@ admin.post('/items', ah(async (req, res) => {
 
 admin.patch('/items/:id', ah(async (req, res) => {
   const cols = itemColumns(req.body || {}, true);
+  if (!(await checkItemColumns(res, cols))) return;
   const current = must(await supabase.from('items').select('*').eq('id', req.params.id).maybeSingle());
   if (!current) return fail(res, 404, 'Item not found');
   if (cols.name) {
@@ -357,6 +380,9 @@ admin.post('/import', ah(async (req, res) => {
   for (const r of rows) {
     let cols;
     try { cols = itemColumns(r || {}); } catch (e) { skipped.push({ name: r?.name_ar || '', reason: e.message }); continue; }
+    const sc = await schema();
+    if (!sc.nameEn) delete cols.name_en;
+    if (!sc.morePhotos) delete cols.more_photos;
     const n = norm(cols.name);
     if (seen.has(n)) { skipped.push({ name: cols.name, reason: `موجودة بالفعل باسم «${seen.get(n)}»` }); continue; }
     seen.set(n, cols.name);
@@ -373,9 +399,11 @@ const unpaidRequests = async () => must(await supabase.from('requests')
   .in('status', BILLABLE).eq('paid', false).limit(5000)) || [];
 
 admin.get('/billing', ah(async (_req, res) => {
+  if (!(await needs(res, 'paid'))) return;
+  const sc = await schema();
   const [rows, coords] = await Promise.all([
     unpaidRequests(),
-    supabase.from('users').select('id, full_name, title, gradegroup').eq('is_coordinator', true).then(must),
+    sc.coord ? supabase.from('users').select(`id, full_name, gradegroup${sc.title ? ', title' : ''}`).eq('is_coordinator', true).then(must) : [],
   ]);
   const by = new Map();
   for (const r of rows) {
@@ -394,6 +422,7 @@ admin.get('/billing', ah(async (_req, res) => {
 admin.post('/billing/settle', ah(async (req, res) => {
   const g = String(req.body?.ministry || '').trim();
   if (!g) return fail(res, 400, 'ministry is required');
+  if (!(await needs(res, 'paid'))) return;
   const ids = (await unpaidRequests()).filter((r) => effectiveGradegroup(r) === g).map((r) => r.id);
   if (ids.length) must(await supabase.from('requests').update({ paid: true, paid_at: new Date().toISOString() }).in('id', ids));
   res.json({ ok: true, settled: ids.length });
@@ -422,6 +451,12 @@ admin.patch('/users/:id', ah(async (req, res) => {
   if (b.gradegroup !== undefined) p.gradegroup = b.gradegroup ? String(b.gradegroup) : null;
   if (b.title !== undefined) p.title = [0, 1].includes(b.title) ? b.title : null;
   if (!Object.keys(p).length) return fail(res, 400, 'Nothing to update');
+  const sc = await schema();
+  if (p.is_coordinator !== undefined && !sc.coord) {
+    if (p.is_coordinator) return fail(res, 409, MIGRATION_MESSAGE + ' (coordinators)', { code: 'NEEDS_MIGRATION' });
+    delete p.is_coordinator;
+  }
+  if (p.title !== undefined && !sc.title) return fail(res, 409, MIGRATION_MESSAGE + ' (أنكل / ميس)', { code: 'NEEDS_MIGRATION' });
   const row = must(await supabase.from('users').update(p).eq('id', req.params.id).select('*').single());
   res.json({ user: publicUser(row) });
 }));

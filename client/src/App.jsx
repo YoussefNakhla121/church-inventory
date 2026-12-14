@@ -106,7 +106,7 @@ export default function App() {
 
       <main className="flex-1">
         {!ready ? <Spinner />
-          : current === 'admin' ? <Admin me={user} items={items} gradegroups={meta.gradegroups} say={say} version={version} onOpen={openRequest}
+          : current === 'admin' ? <Admin me={user} items={items} gradegroups={meta.gradegroups} schemaReady={meta.schema_ready} say={say} version={version} onOpen={openRequest}
             onImport={() => setModal({ t: 'import' })} onAdd={() => setModal({ t: 'form' })} onChanged={loadItems} {...handlers} />
           : current === 'ledger' ? <Ledger user={user} say={say} />
           : current === 'mine' ? <MyRequests user={user} say={say} onChanged={loadItems} onOpen={openRequest} version={version} />

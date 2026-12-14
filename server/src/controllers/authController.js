@@ -1,6 +1,7 @@
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const supabase = require('../config/supabase');
+const { schema } = require('../utils/schema');
 
 const SALT_ROUNDS = 10;
 const JWT_EXPIRES_IN = '7d';
@@ -43,7 +44,7 @@ const createUser = async (req, res, role) => {
       .insert({
         full_name: trimmedFullName, gmail: normalizedGmail, password_hash, phone, role, gradegroup,
         // أنكل / ميس — optional, only sent by the v2 interface
-        ...([0, 1].includes(title) ? { title } : {}),
+        ...([0, 1].includes(title) && (await schema()).title ? { title } : {}),
       })
       .select('id, full_name, gmail, role, gradegroup')
       .single();
@@ -182,7 +183,7 @@ const updateProfile = async (req, res) => {
       .from('users')
       .update({
         full_name: trimmedFullName, gmail, phone, gradegroup,
-        ...(title === null || [0, 1].includes(title) ? { title } : {}),
+        ...((title === null || [0, 1].includes(title)) && (await schema()).title ? { title } : {}),
       })
       .eq('id', userId)
       .select('id, full_name, gmail, role, phone, gradegroup')

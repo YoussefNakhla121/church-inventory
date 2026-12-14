@@ -50,6 +50,8 @@ const AR = [
   [/some items are unavailable/i, 'فيه أدوات مش متاحة في الوقت ده'],
   [/condition reports can only be submitted for completed/i, 'تقرير الحالة بيتسجل بعد ما الطلب يترجع'],
   [/request not found/i, 'الطلب مش موجود'],
+  [/run server\/sql\/2026-12-v2-interface\.sql/i, 'الميزة دي محتاجة تشغيل ملف التحديث في Supabase الأول (server/sql/2026-12-v2-interface.sql)'],
+  [/column .* does not exist/i, 'قاعدة البيانات محتاجة تحديث: شغّل ملف server/sql/2026-12-v2-interface.sql في Supabase'],
 ];
 function friendly(msg) {
   if (!msg) return '';
