@@ -1,4 +1,5 @@
 const supabase = require('../config/supabase');
+const { collisionBounds } = require('../utils/booking');
 const { uploadToStorage, withPhotoUrl, removeFromStorage } = require('../utils/storage');
 const { v4: uuidv4 } = require('uuid');
 const { insertItem, validateItemInput } = require('../services/itemService');
@@ -107,8 +108,9 @@ const getItemAvailability = async (req, res) => {
       `)
       .eq('item_id', id)
       .in('requests.status', ['approved', 'prepared'])
-      .lt('requests.start_time', endTime.toISOString())
-      .gt('requests.end_time', startTime.toISOString());
+      // includes the 30-minute return buffer around every booking
+      .lt('requests.start_time', collisionBounds(startTime, endTime).startBefore)
+      .gt('requests.end_time', collisionBounds(startTime, endTime).endAfter);
 
     if (reservedError) return res.status(500).json({ error: reservedError.message });
 
@@ -156,8 +158,8 @@ const getItemsAvailability = async (req, res) => {
     }
 
     const pageSize = 1000;
-    const startIso = startTime.toISOString();
-    const endIso = endTime.toISOString();
+    // includes the 30-minute return buffer around every booking
+    const { startBefore: endIso, endAfter: startIso } = collisionBounds(startTime, endTime);
 
     const [itemsResult, reservedRows] = await Promise.all([
       supabase

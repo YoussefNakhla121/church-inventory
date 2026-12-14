@@ -4,7 +4,7 @@ import { T } from '../lib/i18n.js';
 import { PLACEHOLDER } from '../lib/placeholder.js';
 import Lightbox from './Lightbox.jsx';
 
-/** Swipeable photos on the card itself: arrows, dots and a counter. Tap a photo to see it full screen. */
+/** Swipeable photos on the card itself (whole item visible, never cropped): arrows, dots and a counter. Tap a photo to see it full screen. */
 export default function Carousel({ imgs, alt, dim }) {
   const list = imgs?.length ? imgs : [PLACEHOLDER];
   const ref = useRef(null);
@@ -16,10 +16,10 @@ export default function Carousel({ imgs, alt, dim }) {
   };
   const onScroll = () => { const el = ref.current; if (el) setI(Math.round(Math.abs(el.scrollLeft) / el.clientWidth)); };
   return (
-    <div className={`relative aspect-[4/3] bg-sand ${dim ? 'grayscale opacity-60' : ''}`}>
+    <div className={`relative aspect-square bg-white ${dim ? 'grayscale opacity-60' : ''}`}>
       <div ref={ref} onScroll={onScroll} className="snap h-full" dir="ltr">
         {list.map((s, k) => <img key={k} src={s} alt={`${alt} – ${T('صورة', 'photo')} ${k + 1}`} loading="lazy" draggable="false"
-          className={`w-full h-full object-cover ${imgs?.length ? 'cursor-zoom-in' : ''}`} onClick={() => imgs?.length && setBig(true)} />)}
+          className={`w-full h-full object-contain p-2 ${imgs?.length ? 'cursor-zoom-in' : ''}`} onClick={() => imgs?.length && setBig(true)} />)}
       </div>
       {list.length > 1 && <>
         <button type="button" aria-label={T('الصورة السابقة', 'Previous photo')} onClick={() => go(i - 1)} className="absolute left-2 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/90 shadow text-brand-800 grid place-items-center hover:bg-white"><ChevronLeft /></button>

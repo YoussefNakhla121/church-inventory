@@ -49,13 +49,13 @@ export default function Catalog({ items, categories, role, cart, win, onWindow, 
   const [limit, setLimit] = useState(48);
   const inCart = useMemo(() => new Set((cart || []).map((c) => c.id)), [cart]);
   const shown = useMemo(() => (items || []).filter((it) => it.is_active !== false && (cat === 'all' || it.category === cat) && (!onlyAvail || it.available > 0)
-    && (!q || norm(`${it.name_ar} ${it.name_en} ${it.category}`).includes(norm(q)))), [items, q, cat, onlyAvail]);
+    && (!q || norm(`${it.name_ar} ${it.name_en} ${it.category} ${it.description || ''}`).includes(norm(q)))), [items, q, cat, onlyAvail]);
   return (
     <section className="max-w-[1240px] mx-auto px-4 py-5">
       <div className="flex flex-col sm:flex-row gap-3 mb-3">
         <div className="relative flex-1">
           <Search className="absolute top-1/2 -translate-y-1/2 start-4 text-muted" />
-          <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setLimit(48); }} placeholder={T('دوّر بالاسم…', 'Search by name…')} aria-label={T('بحث', 'Search')}
+          <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setLimit(48); }} placeholder={T('دوّر بالاسم أو الوصف…', 'Search by name or description…')} aria-label={T('بحث', 'Search')}
             className="w-full rounded-xl bg-white border border-line ps-12 pe-4 min-h-[52px] outline-none focus:border-brand" />
         </div>
         <select value={cat} onChange={(e) => { setCat(e.target.value); setLimit(48); }} aria-label={T('التصنيف', 'Category')} className="rounded-xl bg-white border border-line px-4 min-h-[52px] sm:w-72 outline-none focus:border-brand">

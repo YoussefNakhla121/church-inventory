@@ -113,7 +113,7 @@ export default function BookingModal({ cart, setCart, items, user, gradegroups, 
                   <span className="text-2xl font-extrabold w-10 text-center">{l.qty}</span>
                   <button type="button" aria-label="+" onClick={() => setQty(l.id, l.qty + 1)} disabled={l.qty >= Math.max(a, 1) || l.qty >= l.it.total_quantity} className="w-12 h-12 rounded-2xl bg-brand text-white grid place-items-center disabled:opacity-40"><Plus size={22} /></button>
                   <span className="text-muted text-[14px]">{T(`من ${l.it.total_quantity}`, `of ${l.it.total_quantity}`)}</span>
-                  {showPrice && <span className="ms-auto font-bold text-ok">{money(l.it.price)}</span>}
+                  {showPrice && <span className="ms-auto font-bold text-ok">{money(l.it.price)} <span className="text-muted font-semibold text-[13px]">{T('/ ساعة', '/ hour')}</span></span>}
                 </div>
               </div>);
           })}</div>
@@ -155,7 +155,11 @@ export default function BookingModal({ cart, setCart, items, user, gradegroups, 
             <p className="flex items-center gap-2"><CalIcon size={18} className="text-brand" />{fmtDate(start)} · {fmtTime(start)}</p>
             <p className="flex items-center gap-2"><Clock size={18} className="text-brand" />{T('الرجوع:', 'Return:')} {fmtDate(end)} · {fmtTime(end)}</p>
             {showPrice && lines.length > 0 && <p className="flex items-center gap-2 font-bold text-lg"><Receipt size={18} className="text-brand" />{T('الإجمالي التقريبي:', 'Estimated total:')} <span className="text-ok">{money(est.total)}</span></p>}
-            {showPrice && est.multi && <p className="text-[14px] text-muted">{T(`أكتر من يوم: السعر × 2 × ${est.numDays} أيام`, `Several days: price × 2 × ${est.numDays} days`)}</p>}
+            {showPrice && lines.length > 0 && <p className="text-[14px] text-muted">{est.multi
+              ? T(`أكتر من يوم: كل يوم بسعر ساعتين (${est.numDays} أيام = ${est.hours} ساعة)`, `Several days: each day costs 2 hours (${est.numDays} days = ${est.hours} h)`)
+              : est.capped ? T('أكتر من ساعتين في نفس اليوم: بيتحسب سعر ساعتين بس', 'Over 2 hours in one day: charged as 2 hours')
+              : T(`سعر الساعة × ${est.hours} ساعة`, `Hourly price × ${est.hours} h`)}</p>}
+            <p className="text-[14px] text-muted">{T('الأداة بتفضل مقفولة 30 دقيقة بعد ميعاد الرجوع علشان ترجع وتتجهز للطلب اللي بعده.', 'Each item stays locked for 30 minutes after the return time so it can come back and be checked.')}</p>
             {role === 'coord' && <p className="text-[14px] text-muted">{T('هيتسجل في تاب «حساب الخدمة»', 'Will appear in the “Ministry account” tab')}</p>}
           </div>
 

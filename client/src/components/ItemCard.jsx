@@ -23,7 +23,8 @@ export default function ItemCard({ it, role, inCart, windowNow, onOrder, onEdit,
         <div className="mt-1 space-y-2">
           <Row label={windowNow ? T('المتاح دلوقتي', 'Available now') : T('المتاح في الوقت ده', 'Free at that time')}>
             <span className={locked ? 'text-bad' : 'text-ok'}>{locked ? T('مقفول', 'Locked') : T(`${it.available} من ${it.total_quantity}`, `${it.available} of ${it.total_quantity}`)}</span></Row>
-          {showPrice && <Row label={T('سعر الإيجار للقطعة', 'Rental fee / unit')}><span className="text-ok">{money(it.price)}</span></Row>}
+          {showPrice && <Row label={T('سعر الساعة للقطعة', 'Price per hour / unit')}><span className="text-ok">{money(it.price)}</span></Row>}
+          {showPrice && <p className="text-[13px] text-muted -mt-1 px-1">{T(`أقصى سعر في اليوم: ${money(it.price * 2)} (ساعتين)`, `Max per day: ${money(it.price * 2)} (2 hours)`)}</p>}
         </div>
         <div className="mt-auto pt-2 flex flex-col gap-2">
           {inactive

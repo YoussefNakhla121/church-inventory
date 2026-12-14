@@ -13,6 +13,7 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const { v4: uuidv4 } = require('uuid');
 const supabase = require('../config/supabase');
+const { collisionBounds } = require('../utils/booking');
 const auth = require('../middleware/auth');
 const requireManager = require('../middleware/requireManager');
 const { uploadToStorage, photoUrl, removeFromStorage } = require('../utils/storage');
@@ -119,6 +120,8 @@ const shapeRequest = (r, { price, contact }) => ({
 
 /** Units of each item held by approved/prepared requests overlapping [start, end). */
 const reservedByItem = async (startIso, endIso) => {
+  // includes the 30-minute return buffer around every booking
+  const b = collisionBounds(startIso, endIso);
   const totals = {};
   const pageSize = 1000;
   for (let offset = 0; ; offset += pageSize) {
@@ -126,8 +129,8 @@ const reservedByItem = async (startIso, endIso) => {
       .from('request_items')
       .select('item_id, quantity_requested, requests!inner()')
       .in('requests.status', HOLDING)
-      .lt('requests.start_time', endIso)
-      .gt('requests.end_time', startIso)
+      .lt('requests.start_time', b.startBefore)
+      .gt('requests.end_time', b.endAfter)
       .range(offset, offset + pageSize - 1));
     for (const r of rows || []) totals[r.item_id] = (totals[r.item_id] || 0) + r.quantity_requested;
     if (!rows || rows.length < pageSize) break;

@@ -52,8 +52,9 @@ describe('v2 catalogue', () => {
     const res = await request(app).get('/api/catalog?start=2030-01-01T10:00:00Z&end=2030-01-01T12:00:00Z');
     expect(res.body.items.map((i) => i.available)).toEqual([1, 0]);
     expect(reserved.in).toHaveBeenCalledWith('requests.status', ['approved', 'prepared']);
-    expect(reserved.lt).toHaveBeenCalledWith('requests.start_time', '2030-01-01T12:00:00.000Z');
-    expect(reserved.gt).toHaveBeenCalledWith('requests.end_time', '2030-01-01T10:00:00.000Z');
+    // 30-minute return buffer on both sides of the window
+    expect(reserved.lt).toHaveBeenCalledWith('requests.start_time', '2030-01-01T12:30:00.000Z');
+    expect(reserved.gt).toHaveBeenCalledWith('requests.end_time', '2030-01-01T09:30:00.000Z');
   });
 
   it('rejects a backwards window', async () => {

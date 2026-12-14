@@ -49,7 +49,7 @@ function ItemsTable({ items, onEdit, onDelete, onRestore, onHistory }) {
       <input type="checkbox" checked={showDeleted} onChange={() => setShowDeleted(!showDeleted)} className="w-5 h-5 accent-[#C0602E]" />{T(`اعرض المحذوفة كمان (${deleted})`, `Show deleted too (${deleted})`)}</label>}
     <div className="bg-white rounded-2xl border border-line overflow-x-auto">
       <table className="w-full text-[16px] min-w-[820px]">
-        <thead><tr className="bg-sand text-muted">{[T('الأداة', 'Item'), T('التصنيف', 'Category'), T('المتاح دلوقتي / الكلي', 'Free now / Total'), T('السعر', 'Fee'), ''].map((h, k) => <th key={k} className="text-start p-3 font-bold">{h}</th>)}</tr></thead>
+        <thead><tr className="bg-sand text-muted">{[T('الأداة', 'Item'), T('التصنيف', 'Category'), T('المتاح دلوقتي / الكلي', 'Free now / Total'), T('سعر الساعة', 'Price / hour'), ''].map((h, k) => <th key={k} className="text-start p-3 font-bold">{h}</th>)}</tr></thead>
         <tbody>{list.map((it) =>
           <tr key={it.id} className={`border-t border-line ${it.is_active === false ? 'opacity-60' : ''}`}>
             <td className="p-3"><div className="flex items-center gap-3"><img src={it.images[0] || PLACEHOLDER} alt="" loading="lazy" className="w-14 aspect-[4/3] object-cover rounded-lg" /><b>{itemName(it)}</b>{it.is_active === false && <span className="rounded-full bg-ink text-white text-[12px] px-2">{T('محذوفة', 'Deleted')}</span>}</div></td>

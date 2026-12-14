@@ -60,8 +60,9 @@ export default function ItemForm({ it, categories, onClose, onSaved }) {
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label={T('الكمية الكلية', 'Total quantity')}><input type="number" min="1" inputMode="numeric" className={inputCls} value={f.total_quantity} onChange={(e) => setF({ ...f, total_quantity: e.target.value })} /></Field>
-          <Field label={T('سعر الإيجار (ج.م)', 'Rental fee (EGP)')}><input type="number" min="0" inputMode="decimal" className={inputCls} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
+          <Field label={T('سعر الساعة (ج.م)', 'Price per hour (EGP)')}><input type="number" min="0" inputMode="decimal" className={inputCls} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
         </div>
+        <p className="-mt-2 mb-4 text-[14px] text-muted">{T(`أقصى سعر في اليوم = سعر ساعتين (${Number(f.price || 0) * 2} ج.م)، وكل يوم زيادة بسعر ساعتين.`, `Max per day = 2 hours (${Number(f.price || 0) * 2} EGP); each extra day costs 2 hours.`)}</p>
         <Field label={T('وصف مختصر', 'Short description')}><textarea className={inputCls + ' py-3'} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
         <div className="mb-4"><span className="block font-bold mb-2">{T('صور الأداة', 'Photos')} <span className="text-[13px] text-muted font-semibold">{T('(لحد 10 صور، الأولى هي الصورة الرئيسية)', '(up to 10, the first is the main photo)')}</span></span>
           <div className="grid grid-cols-3 gap-2">
