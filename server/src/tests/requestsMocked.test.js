@@ -41,7 +41,8 @@ describe('mocked requests API', () => {
     const response = await request(app).post('/api/requests').set(authHeader()).send(requestBody);
     expect(response.status).toBe(201);
     expect(rpc).toHaveBeenCalledWith('create_request', expect.objectContaining({ p_requester_id: 'user-1', p_items: [{ item_id: 'i1', quantity_requested: 3 }], p_gradegroup: null }));
-    expect(requests.update).toHaveBeenCalledWith({ total_price: 30 });
+    // 2 hours × 10 per hour × 3 units (hourly pricing, capped at 2 hours a day)
+    expect(requests.update).toHaveBeenCalledWith({ total_price: 60 });
   });
 
   // This proves conflicts are returned to clients as a 409 response.

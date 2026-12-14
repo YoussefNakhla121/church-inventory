@@ -2,113 +2,63 @@ import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
-const { calculateTotalPrice } = require('../utils/pricing');
+const { calculateTotalPrice, billableHours } = require('../utils/pricing');
 
-const hours = (value) => value * 60 * 60 * 1000;
+const at = (t) => new Date(`2024-01-01T${t}:00Z`);
+const price = (qty, start, end, prices = { projector: 45 }) =>
+  calculateTotalPrice([{ item_id: 'projector', quantity_requested: qty }], prices, start, end);
 
-describe('calculateTotalPrice', () => {
-  it('calculates a single-day total for one item', () => {
-    // Single-day pricing is unit price multiplied by quantity.
-    const total = calculateTotalPrice(
-      [{ item_id: 'chair', quantity_requested: 3 }],
-      { chair: 10 },
-      new Date('2024-01-01T10:00:00Z'),
-      new Date('2024-01-01T18:00:00Z'),
-    );
-
-    expect(total).toBe(30);
+// Prices are per hour with a daily cap of 2 hours; several days cost 2 hours per day.
+describe('calculateTotalPrice (hourly, capped at 2 hours a day)', () => {
+  it('charges one hour for a one-hour booking', () => {
+    expect(price(1, at('07:00'), at('08:00'))).toBe(45);
   });
 
-  it('sums multiple items for a single-day reservation', () => {
-    // Each item contributes its own price multiplied by its quantity.
-    const total = calculateTotalPrice(
-      [
-        { item_id: 'chair', quantity_requested: 2 },
-        { item_id: 'table', quantity_requested: 1 },
-      ],
-      { chair: 10, table: 25 },
-      new Date('2024-01-01T10:00:00Z'),
-      new Date('2024-01-01T18:00:00Z'),
-    );
+  it('charges two hours for a two-hour booking', () => {
+    expect(price(1, at('07:00'), at('09:00'))).toBe(90);
+  });
 
+  it('counts a started hour as a full hour', () => {
+    expect(price(1, at('07:00'), at('08:30'))).toBe(90);
+    expect(price(1, at('07:00'), at('07:30'))).toBe(45);
+  });
+
+  it('never charges more than 2 hours within one day', () => {
+    expect(price(1, at('07:00'), at('15:00'))).toBe(90);
+    expect(price(1, new Date('2024-01-01T00:00:00Z'), new Date('2024-01-02T00:00:00Z'))).toBe(90);
+  });
+
+  it('charges 2 hours per day when the booking is longer than a day', () => {
+    expect(price(1, new Date('2024-01-01T00:00:00Z'), new Date('2024-01-02T00:01:00Z'))).toBe(180);
+    expect(price(1, new Date('2024-01-01T10:00:00Z'), new Date('2024-01-04T10:00:00Z'))).toBe(270);
+  });
+
+  it('multiplies by quantity and sums several items', () => {
+    const total = calculateTotalPrice(
+      [{ item_id: 'chair', quantity_requested: 2 }, { item_id: 'table', quantity_requested: 1 }],
+      { chair: 10, table: 25 },
+      at('10:00'), at('11:00'),
+    );
     expect(total).toBe(45);
   });
 
-  it('uses single-day pricing for exactly 24 hours', () => {
-    // The existing ceiling and > 1-day rule treats exactly 24 hours as one day.
-    const total = calculateTotalPrice(
-      [{ item_id: 'chair', quantity_requested: 3 }],
-      { chair: 10 },
-      new Date('2024-01-01T00:00:00Z'),
-      new Date('2024-01-02T00:00:00Z'),
-    );
-
-    expect(total).toBe(30);
-  });
-
-  it('uses multi-day pricing for 24 hours plus one minute', () => {
-    // A duration just over 24 hours rounds up to two days.
-    const total = calculateTotalPrice(
-      [{ item_id: 'chair', quantity_requested: 3 }],
-      { chair: 10 },
-      new Date('2024-01-01T00:00:00Z'),
-      new Date('2024-01-02T00:01:00Z'),
-    );
-
-    expect(total).toBe(120);
-  });
-
-  it('calculates multi-day pricing for multiple items over three days', () => {
-    // Every item uses price × 2 × number of days × quantity.
-    const total = calculateTotalPrice(
-      [
-        { item_id: 'chair', quantity_requested: 2 },
-        { item_id: 'table', quantity_requested: 1 },
-      ],
-      { chair: 10, table: 25 },
-      new Date('2024-01-01T00:00:00Z'),
-      new Date('2024-01-04T00:00:00Z'),
-    );
-
-    expect(total).toBe(270);
-  });
-
   it('treats an item missing from the price map as price 0', () => {
-    // Missing prices should not add anything to the total.
-    const total = calculateTotalPrice(
-      [{ item_id: 'unknown', quantity_requested: 4 }],
-      {},
-      new Date('2024-01-01T10:00:00Z'),
-      new Date('2024-01-01T18:00:00Z'),
-    );
-
-    expect(total).toBe(0);
+    expect(calculateTotalPrice([{ item_id: 'unknown', quantity_requested: 4 }], {}, at('10:00'), at('18:00'))).toBe(0);
   });
 
   it('returns 0 for an empty items array', () => {
-    // No requested items means there is nothing to charge.
-    const total = calculateTotalPrice(
-      [],
-      {},
-      new Date('2024-01-01T10:00:00Z'),
-      new Date('2024-01-01T18:00:00Z'),
-    );
-
-    expect(total).toBe(0);
+    expect(calculateTotalPrice([], {}, at('10:00'), at('18:00'))).toBe(0);
   });
 
   it('rounds the result to two decimal places', () => {
-    // Rounding removes floating-point artifacts such as 0.1 + 0.2.
-    const total = calculateTotalPrice(
-      [
-        { item_id: 'one', quantity_requested: 1 },
-        { item_id: 'two', quantity_requested: 1 },
-      ],
-      { one: 0.1, two: 0.2 },
-      new Date('2024-01-01T10:00:00Z'),
-      new Date('2024-01-01T18:00:00Z'),
-    );
+    expect(calculateTotalPrice(
+      [{ item_id: 'one', quantity_requested: 1 }, { item_id: 'two', quantity_requested: 1 }],
+      { one: 0.1, two: 0.2 }, at('10:00'), at('11:00'),
+    )).toBe(0.3);
+  });
 
-    expect(total).toBe(0.3);
+  it('exposes the billable hours', () => {
+    expect(billableHours(at('07:00'), at('07:01'))).toBe(1);
+    expect(billableHours(at('07:00'), at('07:00'))).toBe(0);
   });
 });
