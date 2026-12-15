@@ -11,6 +11,7 @@ const COLUMNS = {
   nameEn: ['items', 'name_en'],
   morePhotos: ['items', 'more_photos'],
   paid: ['requests', 'paid'],
+  userActive: ['users', 'is_active'],
 };
 const FULL = Object.fromEntries(Object.keys(COLUMNS).map((k) => [k, true]));
 

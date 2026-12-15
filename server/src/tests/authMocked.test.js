@@ -112,6 +112,13 @@ describe('mocked authentication API', () => {
     expect(response.body.user).not.toHaveProperty('password_hash');
   });
 
+  it('does not let a removed account sign in', async () => {
+    const lookup = fakeQuery({ data: [{ id: 'u', phone: '01012345678', is_active: false, password_hash: bcrypt.hashSync('secret123', 4) }], error: null });
+    mockTables(supabase, { users: lookup });
+    const response = await request(app).post('/api/auth/login').send({ phone: '01012345678', password: 'secret123' });
+    expect(response.status).toBe(401);
+  });
+
   it('rejects a wrong password for a phone number', async () => {
     const lookup = fakeQuery({ data: [{ id: 'u', phone: '01012345678', password_hash: bcrypt.hashSync('right', 4) }], error: null });
     mockTables(supabase, { users: lookup });

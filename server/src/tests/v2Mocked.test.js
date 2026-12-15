@@ -113,6 +113,52 @@ describe('v2 users and billing', () => {
     expect(q.update).toHaveBeenCalledWith({ role: 'requester', is_coordinator: true, gradegroup: 'ابتدائي' });
   });
 
+  it('deletes a user with no history', async () => {
+    const del = fakeQuery({ data: null, error: null });
+    mockTables(supabase, { users: [ok({ id: 'u2' }), del] });
+    const res = await request(app).delete('/api/admin/users/u2').set(authHeader('manager'));
+    expect(res.status).toBe(200);
+    expect(res.body.removed).toBe('deleted');
+    expect(del.delete).toHaveBeenCalled();
+  });
+
+  // Users with old requests are deactivated so the history stays.
+  it('deactivates a user who still has requests', async () => {
+    const upd = ok(null);
+    mockTables(supabase, { users: [ok({ id: 'u2' }), fakeQuery({ data: null, error: { code: '23503', message: 'fk' } }), upd] });
+    const res = await request(app).delete('/api/admin/users/u2').set(authHeader('manager'));
+    expect(res.status).toBe(200);
+    expect(res.body.removed).toBe('deactivated');
+    expect(upd.update).toHaveBeenCalledWith({ is_active: false, gmail: null });
+  });
+
+  // Admins create accounts with a role; a coordinator is a requester with the coordinator flag.
+  it('creates a coordinator account', async () => {
+    const insert = ok({ id: 'n1', role: 'requester' });
+    mockTables(supabase, { users: [ok([]), insert, ok({ id: 'n1', full_name: 'مارك', role: 'requester', is_coordinator: true, phone: '01012345678' })] });
+    const res = await request(app).post('/api/admin/users').set(authHeader('manager'))
+      .send({ full_name: 'مارك', phone: '01012345678', password: 'secret1', gradegroup: 'ابتدائي يوم الجمعة', role: 'coord' });
+    expect(res.status).toBe(201);
+    expect(insert.insert.mock.calls[0][0]).toMatchObject({ role: 'requester', is_coordinator: true, gradegroup: 'ابتدائي يوم الجمعة', gmail: null });
+    expect(res.body.user.is_coordinator).toBe(true);
+  });
+
+  it('rejects an unknown role for a new account', async () => {
+    const res = await request(app).post('/api/admin/users').set(authHeader('manager')).send({ role: 'boss' });
+    expect(res.status).toBe(400);
+  });
+
+  it('cannot remove your own account', async () => {
+    const res = await request(app).delete('/api/admin/users/user-1').set(authHeader('manager'));
+    expect(res.status).toBe(400);
+  });
+
+  it('hides removed users from the list', async () => {
+    mockTables(supabase, { users: ok([{ id: 'a', is_active: true }, { id: 'b', is_active: false }, { id: 'c' }]) });
+    const res = await request(app).get('/api/admin/users').set(authHeader('manager'));
+    expect(res.body.users.map((u) => u.id)).toEqual(['a', 'c']);
+  });
+
   it('stops managers removing their own manager role', async () => {
     const res = await request(app).patch('/api/admin/users/user-1').set(authHeader('manager')).send({ role: 'servant' });
     expect(res.status).toBe(400);
