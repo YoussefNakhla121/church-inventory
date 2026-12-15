@@ -199,6 +199,7 @@ describe('v2 ledger, history and me', () => {
         { id: 'r2', status: 'completed', gradegroup: 'إعدادي', total_price: 10, paid: false, request_items: [] },
       ]),
       gradegroup: ok([]),
+      ministry_payments: ok([]),
     });
     const res = await request(app).get('/api/ledger').set(authHeader('requester'));
     expect(res.status).toBe(200);
@@ -216,12 +217,14 @@ describe('v2 ledger, history and me', () => {
         { id: 'b', status: 'completed', gradegroup: 'خامسة وسادسة', total_price: 20, request_items: [] },
         { id: 'c', status: 'approved', gradegroup: 'إعدادي', total_price: 30, request_items: [] },
       ]),
+      ministry_payments: ok([{ id: 'p1', account: 'ابتدائي يوم الجمعة', amount: '50.00', paid_on: '2026-12-15', request_ids: ['x'], recorder: { full_name: 'مينا', title: 0 } }]),
     });
     const res = await request(app).get('/api/ledger').set(authHeader('requester'));
     expect(res.status).toBe(200);
     expect(res.body.account).toBe('ابتدائي يوم الجمعة');
     expect(res.body.requests.map((r) => r.id)).toEqual(['a', 'b']);
     expect(res.body.requests[0].ministry).toBe('اول وتاني');
+    expect(res.body.payments).toEqual([expect.objectContaining({ amount: 50, paid_on: '2026-12-15', recorded_by_label: 'أنكل مينا' })]);
   });
 
   it('bills shared grade groups to one account', async () => {
@@ -261,5 +264,101 @@ describe('v2 ledger, history and me', () => {
     const res = await request(app).get('/api/keepalive');
     expect(res.status).toBe(200);
     expect(res.body.ok).toBe(true);
+  });
+});
+
+describe('v2 payments and ministry statements', () => {
+  // «تم السداد» records one payment for everything unpaid in the account, then marks those requests paid.
+  it('records a payment when settling an account', async () => {
+    const pay = ok({ id: 'p1', account: 'ابتدائي يوم الجمعة', amount: 25, paid_on: '2026-12-14' });
+    const reqs = [
+      ok([{ id: 'a', gradegroup: 'اول وتاني', total_price: 10 }, { id: 'b', gradegroup: 'تلاتة ورابعة', total_price: 15 }, { id: 'c', gradegroup: 'شباب', total_price: 99 }]),
+      ok(null),
+    ];
+    mockTables(supabase, {
+      gradegroup: ok([{ name: 'اول وتاني', account_name: 'ابتدائي يوم الجمعة' }, { name: 'تلاتة ورابعة', account_name: 'ابتدائي يوم الجمعة' }]),
+      requests: reqs,
+      ministry_payments: pay,
+    });
+    const res = await request(app).post('/api/admin/billing/settle').set(authHeader('manager'))
+      .send({ ministry: 'ابتدائي يوم الجمعة', paid_on: '2026-12-14', note: 'كاش' });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ settled: 2, amount: 25 });
+    expect(pay.insert).toHaveBeenCalledWith(expect.objectContaining({ account: 'ابتدائي يوم الجمعة', amount: 25, paid_on: '2026-12-14', note: 'كاش', request_ids: ['a', 'b'], recorded_by: 'user-1' }));
+    expect(reqs[1].in).toHaveBeenCalledWith('id', ['a', 'b']);
+  });
+
+  it('refuses to settle an account with nothing due', async () => {
+    mockTables(supabase, { gradegroup: ok([]), requests: ok([]) });
+    const res = await request(app).post('/api/admin/billing/settle').set(authHeader('manager')).send({ ministry: 'شباب' });
+    expect(res.status).toBe(400);
+  });
+
+  it('undoes a payment and makes its requests unpaid again', async () => {
+    const reqs = ok(null);
+    const pays = [ok({ id: 'p1', request_ids: ['a', 'b'] }), ok(null)];
+    mockTables(supabase, { ministry_payments: pays, requests: reqs });
+    const res = await request(app).delete('/api/admin/payments/p1').set(authHeader('manager'));
+    expect(res.status).toBe(200);
+    expect(reqs.update).toHaveBeenCalledWith({ paid: false, paid_at: null });
+    expect(pays[1].delete).toHaveBeenCalled();
+  });
+
+  const statementTables = () => ({
+    gradegroup: ok([{ name: 'اول وتاني', account_name: 'ابتدائي يوم الجمعة' }]),
+    requests: ok([
+      { id: 'a', start_time: '2026-12-18T07:00:00Z', end_time: '2026-12-18T09:00:00Z', notes: 'مهرجان', status: 'completed', gradegroup: 'اول وتاني', total_price: 180,
+        request_items: [{ quantity_requested: 2, unit_price: 90, items: { id: 'i1', name: 'بروجكتور', price: 45 } }] },
+      { id: 'b', start_time: '2026-12-19T07:00:00Z', end_time: '2026-12-19T08:00:00Z', notes: '', status: 'approved', gradegroup: 'شباب', total_price: 45,
+        request_items: [{ quantity_requested: 1, unit_price: 45, items: { id: 'i1', name: 'بروجكتور', price: 45 } }] },
+    ]),
+    ministry_payments: ok([{ id: 'p1', account: 'ابتدائي يوم الجمعة', amount: '100', paid_on: '2026-12-20', request_ids: [] }]),
+  });
+
+  // The statement = item lines of that account − its payments.
+  it('builds the statement of an account', async () => {
+    mockTables(supabase, { users: ok({ id: 'user-1', role: 'manager' }), ...statementTables() });
+    const res = await request(app).get('/api/statement?account=' + encodeURIComponent('ابتدائي يوم الجمعة')).set(authHeader('manager'));
+    expect(res.status).toBe(200);
+    expect(res.body.lines).toEqual([expect.objectContaining({ item: 'بروجكتور', unit: 90, qty: 2, occasion: 'مهرجان' })]);
+    expect(res.body.totals).toEqual({ rentals: 180, paid: 100, due: 80 });
+  });
+
+  // A coordinator only ever gets their own account, whatever they ask for.
+  it('gives a coordinator only their own account', async () => {
+    mockTables(supabase, { users: ok({ id: 'user-1', role: 'requester', is_coordinator: true, gradegroup: 'اول وتاني' }), ...statementTables() });
+    const res = await request(app).get('/api/statement?account=شباب').set(authHeader('requester'));
+    expect(res.body.account).toBe('ابتدائي يوم الجمعة');
+  });
+
+  it('refuses statements to servants', async () => {
+    mockTables(supabase, { users: ok({ id: 'user-1', role: 'requester', is_coordinator: false }) });
+    const res = await request(app).get('/api/statement').set(authHeader('requester'));
+    expect(res.status).toBe(403);
+  });
+
+  // The Excel file has the three sheets of the ministry's own layout, with live formulas.
+  it('exports the statement as Excel in the ministry layout', async () => {
+    const ExcelJS = require('exceljs');
+    mockTables(supabase, { users: ok({ id: 'user-1', role: 'manager' }), ...statementTables() });
+    const res = await request(app).get('/api/statement.xlsx?account=' + encodeURIComponent('ابتدائي يوم الجمعة')).set(authHeader('manager'))
+      .buffer(true).parse((r, cb) => { const d = []; r.on('data', (c) => d.push(c)); r.on('end', () => cb(null, Buffer.concat(d))); });
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/spreadsheetml/);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(res.body);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['كشف الحساب', 'الإيجارات', 'المدفوعات']);
+    const sum = wb.getWorksheet('كشف الحساب');
+    expect(sum.getCell('A1').value).toBe('كشف حساب — خدمة ابتدائي يوم الجمعة');
+    expect(sum.getCell('B2').value.formula).toMatch(/SUM\('الإيجارات'!\$F\$2:\$F\$2006\)-SUM\('المدفوعات'!\$B\$2:\$B\$501\)/);
+    expect(sum.getCell('B2').value.result).toBe(80);
+    const rent = wb.getWorksheet('الإيجارات');
+    expect([1, 2, 3, 4, 5, 6].map((c) => rent.getCell(1, c).value)).toEqual(['التاريخ', 'المناسبة', 'الصنف', 'سعر الوحدة', 'العدد', 'الإجمالي']);
+    expect(rent.getCell('C2').value).toBe('بروجكتور');
+    expect(rent.getCell('F2').value.formula).toBe('IF(OR(D2="",E2=""),"",D2*E2)');
+    expect(rent.getCell('A1').fill.fgColor.argb).toBe('FF1F3864');
+    expect(rent.views[0].rightToLeft).toBe(true);
+    const pay = wb.getWorksheet('المدفوعات');
+    expect(pay.getCell('B2').value).toBe(100);
   });
 });

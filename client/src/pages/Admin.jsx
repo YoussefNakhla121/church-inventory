@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Plus, FileSpreadsheet, ClipboardList, Package, Receipt, Users, RotateCcw, XCircle, History, Pencil, Trash2, Check, KeyRound, PackageCheck, Undo2, UserPlus, UserX } from 'lucide-react';
+import { Plus, FileSpreadsheet, ClipboardList, Package, Receipt, Users, RotateCcw, XCircle, History, Pencil, Trash2, Check, KeyRound, PackageCheck, Undo2, UserPlus, UserX, Download, Wallet, FileSpreadsheet as FileXls } from 'lucide-react';
 import { T, L } from '../lib/i18n.js';
-import { api } from '../lib/api.js';
-import { money, itemName, uName, ROLE_LBL, uiRole, ymd, groupLabel } from '../lib/format.js';
+import { api, download } from '../lib/api.js';
+import { money, itemName, uName, ROLE_LBL, uiRole, ymd, groupLabel, accountOf, fmtShort } from '../lib/format.js';
 import { TITLES } from '../lib/text.js';
 import { PLACEHOLDER } from '../lib/placeholder.js';
 import OrderCard from '../components/OrderCard.jsx';
@@ -72,20 +72,106 @@ function ItemsTable({ items, onEdit, onDelete, onRestore, onHistory }) {
   </>;
 }
 
-function Billing({ say }) {
-  const [rows, setRows] = useState(null);
+/** Save a ministry's statement (كشف حساب) in the ministry's own Excel layout. */
+const downloadStatement = async (account, say) => {
+  try { await download('/statement.xlsx', { params: { account } }); }
+  catch (e) { say(e.message, 'warn'); }
+};
+
+function Billing({ say, onPaid }) {
+  const [rows, setRows] = useState(null), [settle, setSettle] = useState(null), [busy, setBusy] = useState(false);
   const load = () => api('/admin/billing').then((r) => setRows(r.billing)).catch((e) => say(e.message, 'warn'));
   useEffect(() => { load(); }, []);
-  const settle = async (m) => { try { await api('/admin/billing/settle', { method: 'POST', body: { ministry: m } }); say(T(`تم تسجيل سداد ${m}`, `Marked ${m} as paid`)); load(); } catch (e) { say(e.message, 'warn'); } };
+  const confirm = async () => {
+    setBusy(true);
+    try {
+      await api('/admin/billing/settle', { method: 'POST', body: { ministry: settle.b.ministry, paid_on: settle.date, note: settle.note } });
+      say(T(`اتسجل سداد ${money(settle.b.due)} من ${settle.b.ministry}`, `Recorded ${money(settle.b.due)} from ${settle.b.ministry}`));
+      setSettle(null); load(); onPaid();
+    } catch (e) { say(e.message, 'warn'); }
+    setBusy(false);
+  };
   if (!rows) return <Spinner />;
-  return rows.length ? <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">{rows.map((b) =>
-    <div key={b.ministry} className="bg-white rounded-2xl border border-line p-4">
-      <p className="font-extrabold text-lg">{b.ministry}</p>
-      <p className="text-muted text-[15px] mb-2">{T('أمين الخدمة:', 'Coordinator:')} {b.coordinators.join('، ') || T('لم يُحدد', 'Not set')}</p>
-      <p className="text-3xl font-extrabold text-amber-700 mb-1">{money(b.due)}</p>
-      <p className="text-sm text-muted mb-3">{b.count} {T('طلب غير مسدد', 'unpaid')}</p>
-      <Btn kind="ok" icon={Check} className="w-full" onClick={() => settle(b.ministry)}>{T('تم السداد', 'Mark as paid')}</Btn>
-    </div>)}</div> : <p className="text-muted">{T('كل الحسابات مسددة.', 'All accounts settled.')}</p>;
+  return <>
+    {rows.length ? <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">{rows.map((b) =>
+      <div key={b.ministry} className="bg-white rounded-2xl border border-line p-4">
+        <p className="font-extrabold text-lg">{b.ministry}</p>
+        <p className="text-muted text-[15px] mb-2">{T('أمين الخدمة:', 'Coordinator:')} {b.coordinators.join('، ') || T('لم يُحدد', 'Not set')}</p>
+        <p className="text-3xl font-extrabold text-amber-700 mb-1">{money(b.due)}</p>
+        <p className="text-sm text-muted mb-3">{b.count} {T('طلب غير مسدد', 'unpaid')}</p>
+        <div className="grid gap-2">
+          <Btn kind="ok" icon={Check} onClick={() => setSettle({ b, date: ymd(new Date()), note: '' })}>{T('تم السداد', 'Mark as paid')}</Btn>
+          <Btn kind="ghost" icon={FileXls} onClick={() => downloadStatement(b.ministry, say)}>{T('كشف الحساب Excel', 'Statement (Excel)')}</Btn>
+        </div>
+      </div>)}</div> : <p className="text-muted">{T('كل الحسابات مسددة.', 'All accounts settled.')}</p>}
+    {settle && <Modal title={T('تسجيل سداد', 'Record a payment')} onClose={() => setSettle(null)}>
+      <div className="rounded-2xl bg-sand border border-line p-4 mb-4">
+        <p className="font-extrabold text-lg">{settle.b.ministry}</p>
+        <p className="text-3xl font-extrabold text-ok">{money(settle.b.due)}</p>
+        <p className="text-muted text-[15px]">{T(`${settle.b.count} طلب هيتعلّموا «تم السداد»`, `${settle.b.count} requests will be marked paid`)}</p>
+      </div>
+      <Field label={T('تاريخ السداد', 'Payment date')}><input type="date" className={inputCls} value={settle.date} max={ymd(new Date())} onChange={(e) => setSettle({ ...settle, date: e.target.value })} /></Field>
+      <Field label={T('ملاحظة (اختياري)', 'Note (optional)')}><input className={inputCls} value={settle.note} maxLength={300} onChange={(e) => setSettle({ ...settle, note: e.target.value })} placeholder={T('مثال: كاش مع أنكل مارك', 'e.g. cash from Mark')} /></Field>
+      <p className="text-[14px] text-muted mb-3">{T('هتلاقي السداد ده في تاب «المدفوعات»، وبيظهر في كشف حساب الخدمة.', 'It appears in the Payments tab and in the ministry statement.')}</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Btn kind="ok" icon={Check} disabled={busy || !settle.date} onClick={confirm}>{busy ? T('لحظة…', 'One moment…') : T('تأكيد السداد', 'Confirm payment')}</Btn>
+        <Btn kind="soft" onClick={() => setSettle(null)}>{T('رجوع', 'Back')}</Btn>
+      </div>
+    </Modal>}
+  </>;
+}
+
+/** Every recorded payment, by ministry: filter, total, Excel download, undo a mistake. */
+function Payments({ say, gradegroups, version, onChanged }) {
+  const [list, setList] = useState(null), [acc, setAcc] = useState(''), [undo, setUndo] = useState(null), [busy, setBusy] = useState(false);
+  const load = () => api('/admin/payments').then((r) => setList(r.payments)).catch((e) => say(e.message, 'warn'));
+  useEffect(() => { load(); }, [version]);
+  const accounts = [...new Set([...(gradegroups || []).map(accountOf), ...(list || []).map((p) => p.account)].filter(Boolean))];
+  const shown = (list || []).filter((p) => !acc || p.account === acc);
+  const total = shown.reduce((s, p) => s + p.amount, 0);
+  const doUndo = async () => {
+    setBusy(true);
+    try { await api(`/admin/payments/${undo.id}`, { method: 'DELETE' }); say(T('اتلغى السداد ورجعت الطلبات مستحقة', 'Payment undone')); setUndo(null); load(); onChanged(); }
+    catch (e) { say(e.message, 'warn'); }
+    setBusy(false);
+  };
+  if (!list) return <Spinner />;
+  return <>
+    <div className="flex flex-wrap items-end gap-2 mb-4">
+      <label className="flex-1 min-w-[220px]"><span className="block font-bold mb-1">{T('الخدمة', 'Ministry')}</span>
+        <select className={inputCls} value={acc} onChange={(e) => setAcc(e.target.value)}>
+          <option value="">{T('كل الخدمات', 'All ministries')}</option>
+          {accounts.map((a) => <option key={a} value={a}>{a}</option>)}
+        </select></label>
+      <Btn kind="ok" icon={Download} onClick={() => download('/admin/payments.xlsx', { params: { account: acc || undefined } }).catch((e) => say(e.message, 'warn'))}>{T('تحميل المدفوعات Excel', 'Payments (Excel)')}</Btn>
+      {acc && <Btn kind="dark" icon={FileXls} onClick={() => downloadStatement(acc, say)}>{T('كشف حساب الخدمة Excel', 'Ministry statement (Excel)')}</Btn>}
+    </div>
+    <div className="grid grid-cols-2 gap-3 mb-4">
+      <div className="rounded-2xl bg-white border border-line p-4"><p className="text-muted text-[14px]">{T('إجمالي المدفوع', 'Total paid')}</p><p className="text-3xl font-extrabold text-ok">{money(total)}</p></div>
+      <div className="rounded-2xl bg-white border border-line p-4"><p className="text-muted text-[14px]">{T('عدد مرات السداد', 'Payments')}</p><p className="text-3xl font-extrabold">{shown.length}</p></div>
+    </div>
+    {shown.length ? <div className="bg-white rounded-2xl border border-line overflow-x-auto">
+      <table className="w-full text-[16px] min-w-[820px]">
+        <thead><tr className="bg-sand text-muted">{[T('التاريخ', 'Date'), T('الخدمة', 'Ministry'), T('المبلغ', 'Amount'), T('سجّلها', 'Recorded by'), T('ملاحظة', 'Note'), ''].map((h, k) => <th key={k} className="text-start p-3 font-bold">{h}</th>)}</tr></thead>
+        <tbody>{shown.map((p) => <tr key={p.id} className="border-t border-line">
+          <td className="p-3 whitespace-nowrap">{fmtShort(p.paid_on)}</td>
+          <td className="p-3 font-bold">{p.account}</td>
+          <td className="p-3 font-extrabold text-ok whitespace-nowrap">{money(p.amount)}<span className="block text-[13px] text-muted font-semibold">{T(`${p.requests} طلب`, `${p.requests} requests`)}</span></td>
+          <td className="p-3">{p.recorded_by_label || '—'}</td>
+          <td className="p-3 text-muted">{p.note || '—'}</td>
+          <td className="p-3"><Btn kind="ghost" icon={RotateCcw} className="!min-h-[44px] !text-bad whitespace-nowrap" onClick={() => setUndo(p)}>{T('إلغاء السداد', 'Undo')}</Btn></td>
+        </tr>)}</tbody>
+      </table>
+    </div> : <p className="text-muted">{T('مفيش مدفوعات متسجلة لسه.', 'No payments recorded yet.')}</p>}
+    {undo && <Modal title={T('إلغاء سداد', 'Undo payment')} onClose={() => setUndo(null)}>
+      <p className="text-lg mb-2">{T('متأكد إنك عايز تلغي سداد', 'Undo the payment of')} <b>{money(undo.amount)}</b> {T('من', 'from')} <b>{undo.account}</b> ({fmtShort(undo.paid_on)})؟</p>
+      <p className="text-muted mb-5">{T(`الـ ${undo.requests} طلب اللي كان بيغطيهم هيرجعوا «مستحق».`, `The ${undo.requests} requests it covered become due again.`)}</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Btn kind="danger" icon={RotateCcw} disabled={busy} onClick={doUndo}>{T('أيوه، الغي السداد', 'Yes, undo')}</Btn>
+        <Btn kind="soft" onClick={() => setUndo(null)}>{T('لأ، رجوع', 'No, go back')}</Btn>
+      </div>
+    </Modal>}
+  </>;
 }
 
 function NewAccount({ gradegroups, onClose, onDone }) {
@@ -189,7 +275,9 @@ function UsersTable({ me, say, gradegroups }) {
 
 export default function Admin({ me, items, gradegroups, schemaReady, say, onAdd, onEdit, onDelete, onRestore, onImport, onHistory, onChanged, onOpen, version }) {
   const [tab, setTab] = useState('orders');
-  const tabs = [['orders', T('الطلبات', 'Bookings'), ClipboardList], ['items', T('الأدوات', 'Items'), Package], ['billing', T('حسابات الخدمات', 'Ministry accounts'), Receipt], ['users', T('المستخدمين', 'Users'), Users]];
+  const [payVersion, setPayVersion] = useState(0);
+  const tabs = [['orders', T('الطلبات', 'Bookings'), ClipboardList], ['items', T('الأدوات', 'Items'), Package], ['billing', T('حسابات الخدمات', 'Ministry accounts'), Receipt],
+    ['payments', T('المدفوعات', 'Payments'), Wallet], ['users', T('المستخدمين', 'Users'), Users]];
   const activeCount = (items || []).filter((it) => it.is_active !== false).length;
   return (
     <section className="max-w-[1240px] mx-auto px-4 py-6">
@@ -206,7 +294,8 @@ export default function Admin({ me, items, gradegroups, schemaReady, say, onAdd,
         <button key={k} onClick={() => setTab(k)} className={`shrink-0 min-h-[48px] rounded-xl px-4 font-bold flex items-center gap-2 border-2 ${tab === k ? 'bg-brand-800 text-white border-brand-800' : 'bg-white border-line'}`}><Ic size={20} />{l}{k === 'items' && items && <span className={`rounded-full px-2 text-sm ${tab === k ? 'bg-white/20' : 'bg-sand'}`}>{activeCount}</span>}</button>)}</div>
       {tab === 'orders' && <Requests say={say} onChanged={onChanged} onOpen={onOpen} version={version} />}
       {tab === 'items' && <ItemsTable items={items} onEdit={onEdit} onDelete={onDelete} onRestore={onRestore} onHistory={onHistory} />}
-      {tab === 'billing' && <Billing say={say} />}
+      {tab === 'billing' && <Billing say={say} onPaid={() => setPayVersion((v) => v + 1)} />}
+      {tab === 'payments' && <Payments say={say} gradegroups={gradegroups} version={payVersion} onChanged={() => setPayVersion((v) => v + 1)} />}
       {tab === 'users' && <UsersTable me={me} say={say} gradegroups={gradegroups} />}
     </section>
   );
