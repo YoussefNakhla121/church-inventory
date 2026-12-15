@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, FileSpreadsheet, ClipboardList, Package, Receipt, Users, RotateCcw, XCircle, History, Pencil, Trash2, Check, KeyRound, PackageCheck, Undo2, UserPlus } from 'lucide-react';
+import { Plus, FileSpreadsheet, ClipboardList, Package, Receipt, Users, RotateCcw, XCircle, History, Pencil, Trash2, Check, KeyRound, PackageCheck, Undo2, UserPlus, UserX } from 'lucide-react';
 import { T, L } from '../lib/i18n.js';
 import { api } from '../lib/api.js';
 import { money, itemName, uName, ROLE_LBL, uiRole, ymd, groupLabel } from '../lib/format.js';
@@ -88,46 +88,72 @@ function Billing({ say }) {
     </div>)}</div> : <p className="text-muted">{T('كل الحسابات مسددة.', 'All accounts settled.')}</p>;
 }
 
-function NewManager({ gradegroups, onClose, onDone }) {
-  const [f, setF] = useState({ name: '', email: '', phone: '', pw: '', group: '' }), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+function NewAccount({ gradegroups, onClose, onDone }) {
+  const [f, setF] = useState({ title: null, name: '', phone: '', email: '', pw: '', group: '', role: '' }), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const save = async (e) => {
     e.preventDefault(); setErr('');
+    if (!f.role) return setErr(T('اختار الصلاحية', 'Choose the role'));
     if (!f.name.trim() || !f.phone.trim() || f.pw.length < 6 || !f.group) return setErr(T('املأ الاسم ورقم الموبايل والخدمة وكلمة السر (6 حروف أو أكتر)', 'Fill in name, mobile number, ministry and password (6+ characters)'));
     setBusy(true);
-    try { await api('/auth/register-manager', { method: 'POST', body: { full_name: f.name.trim(), gmail: f.email.trim().toLowerCase() || undefined, phone: f.phone.trim(), password: f.pw, gradegroup: f.group } }); onDone(); }
-    catch (e2) { setErr(e2.message); }
+    try {
+      await api('/admin/users', { method: 'POST', body: { role: f.role, title: f.title, full_name: f.name.trim(), phone: f.phone.trim(), gmail: f.email.trim().toLowerCase() || undefined, password: f.pw, gradegroup: f.group } });
+      onDone();
+    } catch (e2) { setErr(e2.message); }
     setBusy(false);
   };
+  const pick = 'min-h-[48px] rounded-xl border-2 px-3 text-[15px] font-bold flex items-center justify-center gap-2 ';
   return (
-    <Modal title={T('حساب جديد لخادم وسائل إيضاح', 'New A/V servant (admin) account')} onClose={onClose}>
+    <Modal title={T('حساب جديد', 'New account')} onClose={onClose}>
       <form onSubmit={save} noValidate>
+        <div className="mb-4"><span className="block font-bold mb-2">{T('الصلاحية', 'Role')}</span>
+          <div className="grid grid-cols-3 gap-2">{Object.keys(ROLE_LBL).map((r) =>
+            <button type="button" key={r} onClick={() => setF({ ...f, role: r })} aria-pressed={f.role === r}
+              className={pick + (f.role === r ? 'border-brand bg-brand-50 text-brand' : 'border-line')}>{f.role === r && <Check size={18} className="shrink-0" />}{L(ROLE_LBL[r])}</button>)}</div>
+          {f.role === 'coord' && <p className="text-[14px] text-muted mt-1">{T('أمين الخدمة بيشوف الأسعار وحساب خدمته. لأمين ابتدائي يوم الجمعة اختار «ابتدائي يوم الجمعة».', 'Coordinators see prices and their ministry account. For Friday primary pick «ابتدائي يوم الجمعة».')}</p>}
+          {f.role === 'admin' && <p className="text-[14px] text-muted mt-1">{T('خدام وسائل الإيضاح عندهم كل صلاحيات لوحة الإدارة.', 'A/V servants get the full dashboard.')}</p>}
+        </div>
+        <div className="mb-4"><span className="block font-bold mb-2">{T('اللقب', 'Title')}</span>
+          <div className="grid grid-cols-2 gap-2">{TITLES.map((t, i) =>
+            <button type="button" key={i} onClick={() => setF({ ...f, title: f.title === i ? null : i })} aria-pressed={f.title === i}
+              className={pick + (f.title === i ? 'border-brand bg-brand-50 text-brand' : 'border-line')}>{f.title === i && <Check size={18} />}{L(t)}</button>)}</div>
+        </div>
         <Field label={T('الاسم', 'Name')}><input className={inputCls} value={f.name} onChange={set('name')} /></Field>
-        <Field label={T('رقم الموبايل', 'Mobile number')}><input className={inputCls} inputMode="tel" dir="ltr" value={f.phone} onChange={set('phone')} /></Field>
+        <Field label={T('رقم الموبايل', 'Mobile number')}><input className={inputCls} inputMode="tel" dir="ltr" value={f.phone} onChange={set('phone')} placeholder="01xxxxxxxxx" /></Field>
         <Field label={T('الإيميل (اختياري)', 'Email (optional)')}><input className={inputCls} type="email" dir="ltr" value={f.email} onChange={set('email')} /></Field>
         <Field label={T('كلمة السر', 'Password')}><PasswordInput value={f.pw} onChange={set('pw')} autoComplete="new-password" /></Field>
         <Field label={T('الخدمة', 'Ministry')}><select className={inputCls} value={f.group} onChange={set('group')}><option value="">—</option>{gradegroups.map((g) => <option key={g} value={g}>{groupLabel(g)}</option>)}</select></Field>
         <ErrorText>{err}</ErrorText>
-        <Btn type="submit" icon={Check} disabled={busy} className="w-full">{T('إنشاء الحساب', 'Create account')}</Btn>
+        <Btn type="submit" icon={Check} disabled={busy} className="w-full">{busy ? T('لحظة…', 'One moment…') : T('إنشاء الحساب', 'Create account')}</Btn>
       </form>
     </Modal>
   );
 }
 
 function UsersTable({ me, say, gradegroups }) {
-  const [users, setUsers] = useState(null), [pw, setPw] = useState(null), [add, setAdd] = useState(false);
+  const [users, setUsers] = useState(null), [pw, setPw] = useState(null), [add, setAdd] = useState(false), [del, setDel] = useState(null), [busy, setBusy] = useState(false);
   const load = () => api('/admin/users').then((r) => setUsers(r.users)).catch((e) => say(e.message, 'warn'));
   useEffect(() => { load(); }, []);
   const patch = async (u, body) => {
     try { const r = await api(`/admin/users/${u.id}`, { method: 'PATCH', body }); setUsers((us) => us.map((x) => (x.id === u.id ? { ...x, ...r.user } : x))); say(T('اتحفظ', 'Saved')); }
     catch (e) { say(e.message, 'warn'); }
   };
+  const remove = async () => {
+    setBusy(true);
+    try {
+      const r = await api(`/admin/users/${del.id}`, { method: 'DELETE' });
+      setUsers((us) => us.filter((x) => x.id !== del.id));
+      say(r.removed === 'deleted' ? T('اتمسح الحساب', 'Account deleted') : T('اتقفل الحساب – طلباته القديمة فضلت في السجل', 'Account closed – old requests kept'));
+      setDel(null);
+    } catch (e) { say(e.message, 'warn'); }
+    setBusy(false);
+  };
   if (!users) return <Spinner />;
   const sel = inputCls + ' !min-h-[44px] !px-2';
   return <>
-    <div className="flex justify-end mb-3"><Btn kind="dark" icon={UserPlus} onClick={() => setAdd(true)}>{T('حساب جديد لخادم وسائل إيضاح', 'New A/V servant account')}</Btn></div>
+    <div className="flex justify-end mb-3"><Btn kind="dark" icon={UserPlus} onClick={() => setAdd(true)}>{T('إضافة حساب جديد', 'Add a new account')}</Btn></div>
     <div className="bg-white rounded-2xl border border-line overflow-x-auto">
-      <table className="w-full text-[16px] min-w-[980px]">
+      <table className="w-full text-[16px] min-w-[1080px]">
         <thead><tr className="bg-sand text-muted">{[T('الاسم', 'Name'), T('الموبايل / الإيميل', 'Phone / email'), T('اللقب', 'Title'), T('الخدمة', 'Ministry'), T('الصلاحية', 'Role'), ''].map((h, k) => <th key={k} className="text-start p-3 font-bold">{h}</th>)}</tr></thead>
         <tbody>{users.map((u) =>
           <tr key={u.id} className="border-t border-line">
@@ -137,7 +163,10 @@ function UsersTable({ me, say, gradegroups }) {
             <td className="p-3"><select className={sel} value={u.gradegroup ?? ''} onChange={(e) => patch(u, { gradegroup: e.target.value || null })}><option value="">—</option>
               {[...new Set([...gradegroups, ...(u.gradegroup ? [u.gradegroup] : [])])].map((g) => <option key={g} value={g}>{groupLabel(g)}</option>)}</select></td>
             <td className="p-3"><select className={sel} value={uiRole(u)} disabled={u.id === me.id} onChange={(e) => patch(u, { role: e.target.value })}>{Object.keys(ROLE_LBL).map((r) => <option key={r} value={r}>{L(ROLE_LBL[r])}</option>)}</select></td>
-            <td className="p-3"><Btn kind="ghost" icon={KeyRound} className="!min-h-[44px]" onClick={() => setPw({ u, v: '' })}>{T('كلمة سر جديدة', 'New password')}</Btn></td>
+            <td className="p-3"><div className="flex gap-2 justify-end">
+              <Btn kind="ghost" icon={KeyRound} className="!min-h-[44px] whitespace-nowrap" onClick={() => setPw({ u, v: '' })}>{T('كلمة سر جديدة', 'New password')}</Btn>
+              {u.id !== me.id && <Btn kind="ghost" icon={UserX} className="!min-h-[44px] !text-bad whitespace-nowrap" onClick={() => setDel(u)} aria-label={T('حذف ', 'Remove ') + uName(u)}>{T('حذف', 'Remove')}</Btn>}
+            </div></td>
           </tr>)}</tbody>
       </table>
     </div>
@@ -146,7 +175,15 @@ function UsersTable({ me, say, gradegroups }) {
       <Field label={T('كلمة السر الجديدة (6 حروف أو أكتر)', 'New password (6+ characters)')}><PasswordInput value={pw.v} onChange={(e) => setPw({ ...pw, v: e.target.value })} autoComplete="new-password" /></Field>
       <Btn className="w-full" icon={Check} disabled={pw.v.length < 6} onClick={async () => { try { await api(`/admin/users/${pw.u.id}/reset-password`, { method: 'POST', body: { password: pw.v } }); say(T('اتغيرت كلمة السر – ابعتها له', 'Password changed')); setPw(null); } catch (e) { say(e.message, 'warn'); } }}>{T('حفظ', 'Save')}</Btn>
     </Modal>}
-    {add && <NewManager gradegroups={gradegroups} onClose={() => setAdd(false)} onDone={() => { setAdd(false); say(T('اتعمل الحساب', 'Account created')); load(); }} />}
+    {del && <Modal title={T('حذف مستخدم', 'Remove user')} onClose={() => setDel(null)}>
+      <p className="text-lg mb-2">{T('متأكد إنك عايز تحذف حساب', 'Remove the account of')} <b>{uName(del)}</b> <span dir="ltr" className="text-muted">({del.phone})</span>{T('؟', '?')}</p>
+      <p className="text-muted mb-5">{T('لو ملوش طلبات قديمة الحساب هيتمسح خالص. لو ليه طلبات أو تعليقات، الحساب هيتقفل ومش هيقدر يدخل تاني، وطلباته القديمة هتفضل في السجل والحسابات.', 'With no history the account is deleted. With old requests or comments it is closed (cannot sign in) and its history stays in the records.')}</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Btn kind="danger" icon={UserX} disabled={busy} onClick={remove}>{busy ? T('لحظة…', 'One moment…') : T('أيوه، احذف', 'Yes, remove')}</Btn>
+        <Btn kind="soft" onClick={() => setDel(null)}>{T('لأ، رجوع', 'No, go back')}</Btn>
+      </div>
+    </Modal>}
+    {add && <NewAccount gradegroups={gradegroups} onClose={() => setAdd(false)} onDone={() => { setAdd(false); say(T('اتعمل الحساب', 'Account created')); load(); }} />}
   </>;
 }
 

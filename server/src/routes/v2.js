@@ -48,7 +48,8 @@ const loadMe = async (req) => {
   if (!req.user?.id) return null;
   if (req.me !== undefined) return req.me;
   const { data } = await supabase.from('users').select('*').eq('id', req.user.id).maybeSingle();
-  req.me = data || null;
+  // a removed (deactivated) account is treated as signed out
+  req.me = data && data.is_active !== false ? data : null;
   return req.me;
 };
 
@@ -458,7 +459,7 @@ admin.post('/billing/settle', ah(async (req, res) => {
 // Users: role (servant / coordinator / manager), grade group, title, password reset, new accounts.
 admin.get('/users', ah(async (_req, res) => {
   const rows = must(await supabase.from('users').select('*').order('created_at', { ascending: false }));
-  res.json({ users: (rows || []).map(publicUser) });
+  res.json({ users: (rows || []).filter((u) => u.is_active !== false).map(publicUser) });
 }));
 
 const roleColumns = (role) => ({
@@ -486,6 +487,34 @@ admin.patch('/users/:id', ah(async (req, res) => {
   if (p.title !== undefined && !sc.title) return fail(res, 409, MIGRATION_MESSAGE + ' (أنكل / ميس)', { code: 'NEEDS_MIGRATION' });
   const row = must(await supabase.from('users').update(p).eq('id', req.params.id).select('*').single());
   res.json({ user: publicUser(row) });
+}));
+
+// Remove a user: deleted if they have no history, otherwise deactivated (hidden, cannot sign in)
+// so their old requests, comments and condition reports stay intact.
+admin.delete('/users/:id', ah(async (req, res) => {
+  if (req.params.id === req.user.id) return fail(res, 400, 'You cannot remove your own account');
+  const user = must(await supabase.from('users').select('id').eq('id', req.params.id).maybeSingle());
+  if (!user) return fail(res, 404, 'User not found');
+  const { error } = await supabase.from('users').delete().eq('id', req.params.id);
+  if (!error) return res.json({ ok: true, removed: 'deleted' });
+  if (error.code !== '23503') throw error; // anything other than "still referenced"
+  if (!(await schema()).userActive) return fail(res, 409, MIGRATION_MESSAGE + ' (removing users with history)', { code: 'NEEDS_MIGRATION' });
+  // free the email so it can be used again; the phone stays for the records
+  must(await supabase.from('users').update({ is_active: false, gmail: null }).eq('id', req.params.id));
+  res.json({ ok: true, removed: 'deactivated' });
+}));
+
+// New account created by an admin, with its role (servant / coordinator / A/V servant).
+admin.post('/users', ah(async (req, res) => {
+  const { createAccount } = require('../controllers/authController');
+  const cols = roleColumns(req.body?.role || 'servant');
+  if (!cols) return fail(res, 400, 'Invalid role');
+  const sc = await schema();
+  if (cols.is_coordinator && !sc.coord) return fail(res, 409, MIGRATION_MESSAGE + ' (coordinators)', { code: 'NEEDS_MIGRATION' });
+  const r = await createAccount(req.body, cols.role, sc.coord ? { is_coordinator: cols.is_coordinator } : {});
+  if (r.status !== 201) return res.status(r.status).json(r.body);
+  const row = must(await supabase.from('users').select('*').eq('id', r.body.user.id).single());
+  res.status(201).json({ user: publicUser(row) });
 }));
 
 admin.post('/users/:id/reset-password', ah(async (req, res) => {
