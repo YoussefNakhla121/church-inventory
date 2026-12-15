@@ -3,7 +3,7 @@ import { LogIn, UserPlus, Check } from 'lucide-react';
 import { T, L } from '../lib/i18n.js';
 import { api, setToken } from '../lib/api.js';
 import { TITLES } from '../lib/text.js';
-import { groupLabel } from '../lib/format.js';
+import { groupLabel, pickableGroups } from '../lib/format.js';
 import { Modal, Btn, Field, ErrorText, inputCls } from './ui.jsx';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -59,7 +59,7 @@ export default function AuthModal({ gradegroups, onClose, onDone, startTab = 'lo
           <input className={inputCls} type="email" inputMode="email" dir="ltr" autoComplete="email" value={f.email} onChange={set('email')} placeholder="name@gmail.com" />
         </Field>}
         {tab === 'reg' && <div className="mb-4"><span className="block font-bold mb-2">{T('الخدمة', 'Ministry')}</span>
-          {gradegroups?.length ? <div className="grid grid-cols-2 gap-2">{gradegroups.map((g) =>
+          {gradegroups?.length ? <div className="grid grid-cols-2 gap-2">{pickableGroups(gradegroups).map((g) =>
             <button type="button" key={g} onClick={() => setF({ ...f, group: g })} className={pick + (f.group === g ? 'border-brand bg-brand-50 text-brand' : 'border-line')}>{f.group === g && <Check size={18} className="shrink-0" />}{groupLabel(g)}</button>)}</div>
             : <p className="text-muted">{T('جاري تحميل الخدمات…', 'Loading ministries…')}</p>}
         </div>}

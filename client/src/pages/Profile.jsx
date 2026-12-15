@@ -3,7 +3,7 @@ import { Check } from 'lucide-react';
 import { T, L } from '../lib/i18n.js';
 import { api } from '../lib/api.js';
 import { TITLES } from '../lib/text.js';
-import { ROLE_LBL, uiRole, groupLabel } from '../lib/format.js';
+import { ROLE_LBL, uiRole, groupLabel, pickableGroups } from '../lib/format.js';
 import { Btn, Field, ErrorText, inputCls } from '../components/ui.jsx';
 
 /** Edit your own name, title, email, phone and ministry (PUT /api/auth/profile). */
@@ -37,7 +37,7 @@ export default function Profile({ user, gradegroups, say, onSaved }) {
         <Field label={<>{T('الإيميل', 'Email')} <span className="text-muted font-semibold text-[14px]">{T('(اختياري)', '(optional)')}</span></>}><input className={inputCls} type="email" dir="ltr" value={f.email} onChange={set('email')} autoComplete="email" /></Field>
         <Field label={T('الخدمة', 'Ministry')}>
           <select className={inputCls} value={f.group} onChange={set('group')}><option value="">—</option>
-            {[...new Set([...(gradegroups || []), ...(f.group ? [f.group] : [])])].map((g) => <option key={g} value={g}>{groupLabel(g)}</option>)}</select>
+            {[...new Set([...(uiRole(user) === 'admin' ? gradegroups || [] : pickableGroups(gradegroups, user.gradegroup)), ...(f.group ? [f.group] : [])])].map((g) => <option key={g} value={g}>{groupLabel(g)}</option>)}</select>
         </Field>
         <ErrorText>{err}</ErrorText>
         <Btn type="submit" icon={Check} disabled={busy} className="w-full text-lg">{busy ? T('جاري الحفظ…', 'Saving…') : T('حفظ', 'Save')}</Btn>

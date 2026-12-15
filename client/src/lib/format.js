@@ -13,6 +13,11 @@ export const accountOf = (g) => (g ? ACCOUNTS[g] || g : null);
 /** Grade group name with its account next to it: «اول وتاني – ابتدائي يوم الجمعة». */
 export const groupLabel = (g) => (!g ? '' : ACCOUNTS[g] ? `${g} – ${ACCOUNTS[g]}` : g);
 export const minName = (g) => (g ? groupLabel(g) : L(TEAM));
+/** Grade groups people can pick themselves: a shared account (e.g. «ابتدائي يوم الجمعة») is set only by admins, for coordinators. */
+export const pickableGroups = (list, keep) => {
+  const accounts = new Set(Object.values(ACCOUNTS));
+  return (list || []).filter((g) => !accounts.has(g) || g === keep);
+};
 export const uName = (u) => (u ? (u.title != null && TITLES[u.title] ? L(TITLES[u.title]) + ' ' : '') + (u.full_name || u.name || '') : '');
 /** Person on a request, with أنكل / ميس (or Uncle / Miss) in the current language. */
 export const reqUser = (o) => (o?.user ? uName({ title: o.user.title, full_name: o.user.name }) || o.user.label : '');
