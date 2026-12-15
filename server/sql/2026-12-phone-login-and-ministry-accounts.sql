@@ -21,3 +21,10 @@ where name in ('اول وتاني', 'تلاتة ورابعة', 'خامسة وس�
 insert into gradegroup (name)
 select 'حضانة'
 where not exists (select 1 from gradegroup where name = 'حضانة');
+
+-- 4) Ministries listed from youngest to oldest everywhere (new ones without an order go last).
+alter table gradegroup add column if not exists sort_order integer;
+update gradegroup g set sort_order = v.o from (values
+  ('حضانة', 10), ('اول وتاني', 20), ('تلاتة ورابعة', 30), ('خامسة وسادسة', 40), ('ابتدائي يوم الجمعة', 45),
+  ('إعدادي', 50), ('ثانوي', 60), ('شباب', 70), ('شمامسة', 80), ('مسنين', 90)
+) as v(n, o) where g.name = v.n;

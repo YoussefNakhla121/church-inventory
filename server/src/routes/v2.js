@@ -179,7 +179,10 @@ router.get('/keepalive', ah(async (_req, res) => {
 
 router.get('/meta', ah(async (_req, res) => {
   const [groups, cats, accounts] = await Promise.all([
-    supabase.from('gradegroup').select('name').not('name', 'is', null).order('name', { ascending: true }),
+    // youngest → oldest (gradegroup.sort_order), new ones without an order at the end
+    supabase.from('gradegroup').select('name').not('name', 'is', null)
+      .order('sort_order', { ascending: true, nullsFirst: false }).order('name', { ascending: true })
+      .then((r) => (r.error ? supabase.from('gradegroup').select('name').not('name', 'is', null).order('name', { ascending: true }) : r)),
     supabase.from('items').select('category').eq('is_active', true),
     loadAccounts(),
   ]);
