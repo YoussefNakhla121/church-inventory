@@ -1,16 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Download, Copy } from 'lucide-react';
-import { LANG, T } from '../lib/i18n.js';
-import { api } from '../lib/api.js';
-import { exportLedger } from '../lib/excel.js';
-import { fmtShort, fmtTime, fmtDur, durMin, money, itemName, uName, ymd, reqUser } from '../lib/format.js';
+import { T } from '../lib/i18n.js';
+import { api, download } from '../lib/api.js';
+import { fmtShort, fmtTime, fmtDur, durMin, money, itemName, uName, reqUser } from '../lib/format.js';
 import OrderCard from '../components/OrderCard.jsx';
 import { Btn, Status, Spinner, ErrorText, statusLabel } from '../components/ui.jsx';
 
 /** Coordinator tab: everything the ministry (grade group) requested, what is due, Excel download. */
 export default function Ledger({ user, say }) {
-  const [all, setAll] = useState(null), [account, setAccount] = useState(null), [err, setErr] = useState(''), [f, setF] = useState('all'), [busy, setBusy] = useState(false);
-  useEffect(() => { api('/ledger').then((r) => { setAll(r.requests); setAccount(r.account); }).catch((e) => setErr(e.message)); }, []);
+  const [all, setAll] = useState(null), [account, setAccount] = useState(null), [payments, setPayments] = useState([]), [err, setErr] = useState(''), [f, setF] = useState('all'), [busy, setBusy] = useState(false);
+  useEffect(() => { api('/ledger').then((r) => { setAll(r.requests); setAccount(r.account); setPayments(r.payments || []); }).catch((e) => setErr(e.message)); }, []);
   if (err) return <section className="max-w-[1240px] mx-auto px-4 py-6"><ErrorText>{err}</ErrorText></section>;
   if (!all) return <Spinner />;
   const list = all.filter((o) => f === 'all' || (f === 'due' ? !o.paid : o.paid));
@@ -21,16 +20,11 @@ export default function Ledger({ user, say }) {
     `${fmtShort(o.start)} ${fmtTime(o.start)}`, `${fmtShort(o.end)} ${fmtTime(o.end)}`, fmtDur(durMin(o.start, o.end)), o.fee,
     statusLabel(o.status), o.paid ? T('تم السداد', 'Paid') : T('مستحق', 'Due')];
 
+  // كشف الحساب in the ministry's Excel layout: rentals, payments and the amount due.
   const xlsx = async () => {
     setBusy(true);
-    try {
-      await exportLedger({
-        title: T('حساب خدمة ', 'Account – ') + (account || user.gradegroup || ''), subtitle: `${T('أمين الخدمة: ', 'Coordinator: ')}${uName(user)} — ${fmtShort(ymd(new Date()))}`,
-        head, rows: list.map(rowOf), rtl: LANG === 'ar',
-        totals: [['', '', '', '', '', '', '', T('الإجمالي', 'Total'), total], ['', '', '', '', '', '', '', T('المستحق', 'Due'), list.filter((o) => !o.paid).reduce((s, o) => s + o.fee, 0)]],
-        filename: `${T('حساب', 'Account')} ${String(account || user.gradegroup || '').replace(/[^\p{L}\p{N} _-]+/gu, ' ').trim()} ${ymd(new Date())}.xlsx`,
-      });
-    } catch { say(T('مقدرناش نجهّز الملف، جرّب تاني', 'Could not prepare the file'), 'warn'); }
+    try { await download('/statement.xlsx'); }
+    catch (e) { say(e.message || T('مقدرناش نجهّز الملف، جرّب تاني', 'Could not prepare the file'), 'warn'); }
     setBusy(false);
   };
   const copy = async () => {
@@ -43,7 +37,7 @@ export default function Ledger({ user, say }) {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div><h2 className="text-2xl font-extrabold">{T('حساب الخدمة', 'Ministry account')}</h2><p className="text-muted">{account || user.gradegroup} · {uName(user)}</p></div>
         <div className="flex flex-wrap gap-2">
-          <Btn kind="ok" icon={Download} disabled={busy || !list.length} onClick={xlsx}>{busy ? T('جاري التجهيز…', 'Preparing…') : T('تحميل Excel', 'Download Excel')}</Btn>
+          <Btn kind="ok" icon={Download} disabled={busy} onClick={xlsx}>{busy ? T('جاري التجهيز…', 'Preparing…') : T('تحميل كشف الحساب Excel', 'Download statement (Excel)')}</Btn>
           <Btn kind="ghost" icon={Copy} disabled={!list.length} onClick={copy}>{T('نسخ الجدول', 'Copy table')}</Btn>
         </div>
       </div>
@@ -72,6 +66,20 @@ export default function Ledger({ user, say }) {
         </div>
         <div className="md:hidden">{list.map((o) => <OrderCard key={o.id} o={o} showPrice />)}<p className="font-extrabold text-lg text-end">{T('الإجمالي:', 'Total:')} {money(total)}</p></div>
       </>}
+      <h3 className="text-xl font-extrabold mt-8 mb-3">{T('المدفوعات', 'Payments')}</h3>
+      {payments.length ? <div className="bg-white rounded-2xl border border-line overflow-x-auto">
+        <table className="w-full text-[15px]">
+          <thead><tr className="bg-sand text-muted">{[T('التاريخ', 'Date'), T('المبلغ', 'Amount'), T('ملاحظة', 'Note')].map((h) => <th key={h} className="text-start p-3 font-bold">{h}</th>)}</tr></thead>
+          <tbody>
+            {payments.map((p) => <tr key={p.id} className="border-t border-line">
+              <td className="p-3 whitespace-nowrap">{fmtShort(p.paid_on)}</td>
+              <td className="p-3 font-extrabold text-ok whitespace-nowrap">{money(p.amount)}</td>
+              <td className="p-3 text-muted">{p.note || '—'}</td>
+            </tr>)}
+            <tr className="border-t-2 border-line bg-sand font-extrabold"><td className="p-3">{T('الإجمالي', 'Total')}</td><td className="p-3 whitespace-nowrap">{money(payments.reduce((s, p) => s + p.amount, 0))}</td><td /></tr>
+          </tbody>
+        </table>
+      </div> : <p className="text-muted">{T('مفيش مدفوعات متسجلة لسه.', 'No payments recorded yet.')}</p>}
     </section>
   );
 }

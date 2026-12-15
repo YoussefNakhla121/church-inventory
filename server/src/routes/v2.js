@@ -20,6 +20,8 @@ const { uploadToStorage, photoUrl, removeFromStorage } = require('../utils/stora
 const { invalidateItems, invalidateAvailability } = require('../utils/cacheKeys');
 const { norm, toEn } = require('../utils/text');
 const { schema, MIGRATION_MESSAGE } = require('../utils/schema');
+const { statementWorkbook, paymentsWorkbook } = require('../utils/statement');
+const { billableHours } = require('../utils/pricing');
 
 const router = express.Router();
 
@@ -276,10 +278,87 @@ router.get('/ledger', auth, ah(async (req, res) => {
     .order('start_time', { ascending: false }).limit(2000));
   res.json({
     account,
+    payments: await loadPayments(account),
     groups: [...new Set([account, ...[...accounts].filter(([, a]) => a === account).map(([g]) => g)])],
     requests: (rows || []).filter((r) => accountOf(accounts, effectiveGradegroup(r)) === account)
       .map((r) => shapeRequest(r, { price: true, contact: false })),
   });
+}));
+
+
+// ── ministry statements (كشف حساب) ───────────────────────────────────────
+const cairoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+
+const loadPayments = async (account) => {
+  if (!(await schema()).payments) return [];
+  const sc = await schema();
+  let q = supabase.from('ministry_payments')
+    .select(`id, account, amount, paid_on, note, request_ids, created_at, recorder:users!ministry_payments_recorded_by_fkey ( full_name${sc.title ? ', title' : ''} )`)
+    .order('paid_on', { ascending: false }).order('created_at', { ascending: false });
+  if (account) q = q.eq('account', account);
+  const rows = must(await q) || [];
+  return rows.map((p) => ({
+    id: p.id, account: p.account, amount: Number(p.amount || 0), paid_on: p.paid_on, note: p.note || '',
+    requests: (p.request_ids || []).length, created_at: p.created_at, recorded_by_label: userLabel(p.recorder),
+  }));
+};
+
+/** Every billed item line of an account (the «الإيجارات» sheet) and its payments. */
+const statementData = async (account) => {
+  const sc = await schema();
+  const accounts = await loadAccounts();
+  const rows = must(await supabase.from('requests')
+    .select(`id, start_time, end_time, notes, status, gradegroup, total_price, requester:users!requests_requester_id_fkey ( gradegroup ),
+      request_items ( quantity_requested,${sc.unitPrice ? ' unit_price,' : ''} items ( id, name, price ) )`)
+    .in('status', BILLABLE).order('start_time', { ascending: true }).limit(5000)) || [];
+  const lines = [];
+  for (const r of rows) {
+    if (accountOf(accounts, effectiveGradegroup(r)) !== account) continue;
+    const hours = billableHours(new Date(r.start_time), new Date(r.end_time));
+    const ris = r.request_items || [];
+    ris.forEach((ri) => {
+      let unit = ri.unit_price != null ? Number(ri.unit_price) : Number(ri.items?.price || 0) * hours;
+      // a single-item request: the stored total is the truth
+      if (ris.length === 1 && r.total_price != null && ri.quantity_requested) unit = Number(r.total_price) / ri.quantity_requested;
+      lines.push({ date: r.start_time, occasion: (r.notes || '').slice(0, 120), item: ri.items?.name || '', unit, qty: ri.quantity_requested, group: effectiveGradegroup(r) });
+    });
+  }
+  const payments = await loadPayments(account);
+  const rentals = lines.reduce((s, l) => s + l.unit * l.qty, 0);
+  const paid = payments.reduce((s, p) => s + p.amount, 0);
+  return { account, lines, payments, totals: { rentals, paid, due: rentals - paid } };
+};
+
+/** Which account may this user see? Coordinators: their own. Managers: the one asked for. */
+const statementAccount = async (req, res) => {
+  const me = await loadMe(req);
+  if (!me) { fail(res, 401, 'Authorization token required'); return null; }
+  if (isManager(me)) {
+    const a = String(req.query.account || '').trim();
+    if (!a) { fail(res, 400, 'account is required'); return null; }
+    return a;
+  }
+  if (!me.is_coordinator) { fail(res, 403, 'Access denied: coordinators only'); return null; }
+  return accountOf(await loadAccounts(), me.gradegroup);
+};
+
+const sendXlsx = (res, buf, name) => {
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="statement.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}`);
+  res.send(Buffer.from(buf));
+};
+
+router.get('/statement', auth, ah(async (req, res) => {
+  const account = await statementAccount(req, res);
+  if (!account) return;
+  res.json(await statementData(account));
+}));
+
+router.get('/statement.xlsx', auth, ah(async (req, res) => {
+  const account = await statementAccount(req, res);
+  if (!account) return;
+  const data = await statementData(account);
+  sendXlsx(res, await statementWorkbook(data), `حساب ${account} ${cairoToday()}.xlsx`);
 }));
 
 // ── managers (خدام وسائل الإيضاح) ────────────────────────────────────────────
@@ -446,14 +525,50 @@ admin.get('/billing', ah(async (_req, res) => {
   });
 }));
 
+// «تم السداد»: records a payment for everything unpaid in that account, then marks those requests paid.
 admin.post('/billing/settle', ah(async (req, res) => {
   const g = String(req.body?.ministry || '').trim();
   if (!g) return fail(res, 400, 'ministry is required');
   if (!(await needs(res, 'paid'))) return;
+  const paidOn = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body?.paid_on || '')) ? req.body.paid_on : cairoToday();
+  const note = String(req.body?.note || '').trim().slice(0, 300) || null;
   const accounts = await loadAccounts();
-  const ids = (await unpaidRequests()).filter((r) => accountOf(accounts, effectiveGradegroup(r)) === g).map((r) => r.id);
-  if (ids.length) must(await supabase.from('requests').update({ paid: true, paid_at: new Date().toISOString() }).in('id', ids));
-  res.json({ ok: true, settled: ids.length });
+  const unpaid = (await unpaidRequests()).filter((r) => accountOf(accounts, effectiveGradegroup(r)) === g);
+  if (!unpaid.length) return fail(res, 400, 'Nothing to settle');
+  const ids = unpaid.map((r) => r.id);
+  const amount = unpaid.reduce((s, r) => s + Number(r.total_price || 0), 0);
+  let payment = null;
+  if ((await schema()).payments) {
+    payment = must(await supabase.from('ministry_payments')
+      .insert({ account: g, amount, paid_on: paidOn, note, request_ids: ids, recorded_by: req.user.id })
+      .select('id, account, amount, paid_on').single());
+  }
+  must(await supabase.from('requests').update({ paid: true, paid_at: new Date().toISOString() }).in('id', ids));
+  res.json({ ok: true, settled: ids.length, amount, payment });
+}));
+
+// Payments history (المدفوعات), optionally for one account.
+admin.get('/payments', ah(async (req, res) => {
+  if (!(await needs(res, 'payments'))) return;
+  res.json({ payments: await loadPayments(String(req.query.account || '').trim() || null) });
+}));
+
+admin.get('/payments.xlsx', ah(async (req, res) => {
+  if (!(await needs(res, 'payments'))) return;
+  const account = String(req.query.account || '').trim() || null;
+  const payments = await loadPayments(account);
+  const title = account ? `مدفوعات خدمة ${account}` : 'مدفوعات كل الخدمات';
+  sendXlsx(res, await paymentsWorkbook({ title, payments }), `${title} ${cairoToday()}.xlsx`);
+}));
+
+// Undo a payment recorded by mistake: its requests become unpaid again.
+admin.delete('/payments/:id', ah(async (req, res) => {
+  if (!(await needs(res, 'payments'))) return;
+  const p = must(await supabase.from('ministry_payments').select('id, request_ids').eq('id', req.params.id).maybeSingle());
+  if (!p) return fail(res, 404, 'Payment not found');
+  if ((p.request_ids || []).length) must(await supabase.from('requests').update({ paid: false, paid_at: null }).in('id', p.request_ids));
+  must(await supabase.from('ministry_payments').delete().eq('id', p.id));
+  res.json({ ok: true });
 }));
 
 // Users: role (servant / coordinator / manager), grade group, title, password reset, new accounts.

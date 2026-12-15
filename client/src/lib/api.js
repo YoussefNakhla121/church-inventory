@@ -55,6 +55,8 @@ const AR = [
   [/some items are unavailable/i, 'فيه أدوات مش متاحة في الوقت ده'],
   [/condition reports can only be submitted for completed/i, 'تقرير الحالة بيتسجل بعد ما الطلب يترجع'],
   [/request not found/i, 'الطلب مش موجود'],
+  [/nothing to settle/i, 'مفيش مبلغ مستحق على الخدمة دي'],
+  [/payment not found/i, 'الدفعة دي مش موجودة'],
   [/run server\/sql\/2026-12-v2-interface\.sql/i, 'الميزة دي محتاجة تشغيل ملف التحديث في Supabase الأول (server/sql/2026-12-v2-interface.sql)'],
   [/column .* does not exist/i, 'قاعدة البيانات محتاجة تحديث: شغّل ملف server/sql/2026-12-v2-interface.sql في Supabase'],
 ];
@@ -62,4 +64,27 @@ function friendly(msg) {
   if (!msg) return '';
   const hit = AR.find(([re]) => re.test(msg));
   return hit ? hit[1] : msg;
+}
+
+/** Download a file from the API (with the login token) and save it. */
+export async function download(path, { params, filename } = {}) {
+  const headers = {};
+  const t = getToken();
+  if (t) headers.Authorization = `Bearer ${t}`;
+  let res;
+  try { res = await fetch(`${BASE}/api${path}${qs(params)}`, { headers }); }
+  catch { throw new Error('مفيش اتصال بالإنترنت، جرّب تاني'); }
+  if (!res.ok) {
+    let data = {};
+    try { data = await res.json(); } catch { /* not json */ }
+    throw new Error(friendly(data.error || data.message) || 'حصلت مشكلة، جرّب تاني');
+  }
+  const cd = res.headers.get('Content-Disposition') || '';
+  const m = /filename\*=UTF-8''([^;]+)/i.exec(cd);
+  const name = m ? decodeURIComponent(m[1]) : filename || 'file.xlsx';
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
 }

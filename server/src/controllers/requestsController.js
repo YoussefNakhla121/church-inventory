@@ -5,7 +5,8 @@ const {
 } = require('../utils/emails');
 const { runInBackground } = require('../utils/background');
 const { invalidateAvailability } = require('../utils/cacheKeys');
-const { calculateTotalPrice } = require('../utils/pricing');
+const { calculateTotalPrice, billableHours } = require('../utils/pricing');
+const { schema } = require('../utils/schema');
 const { photoUrl } = require('../utils/storage');
 
 // All valid statuses a manager can assign
@@ -126,6 +127,16 @@ const createRequest = async (req, res) => {
             .from('requests')
             .update({ total_price: totalPrice })
             .eq('id', data.request_id);
+
+          // Price per unit of each item (shown in the ministry statement): hourly price × billable hours
+          if ((await schema()).unitPrice) {
+            const hours = billableHours(start, end);
+            await Promise.all(items.map((i) => supabase
+              .from('request_items')
+              .update({ unit_price: Math.round((priceMap[i.item_id] ?? 0) * hours * 100) / 100 })
+              .eq('request_id', data.request_id)
+              .eq('item_id', i.item_id)));
+          }
         }
       } catch (priceErr) {
         // Non-fatal: log but don't block the response
