@@ -7,6 +7,7 @@ import { TITLES } from '../lib/text.js';
 import { PLACEHOLDER } from '../lib/placeholder.js';
 import OrderCard from '../components/OrderCard.jsx';
 import { Btn, Modal, Field, ErrorText, Spinner, inputCls } from '../components/ui.jsx';
+import PasswordInput from '../components/PasswordInput.jsx';
 
 const STATUS_TABS = [
   ['active', 'الجارية', 'Current'], ['approved', 'اتأكدت', 'Confirmed'], ['prepared', 'جاهزة / برّه', 'Prepared / out'],
@@ -104,7 +105,7 @@ function NewManager({ gradegroups, onClose, onDone }) {
         <Field label={T('الاسم', 'Name')}><input className={inputCls} value={f.name} onChange={set('name')} /></Field>
         <Field label={T('رقم الموبايل', 'Mobile number')}><input className={inputCls} inputMode="tel" dir="ltr" value={f.phone} onChange={set('phone')} /></Field>
         <Field label={T('الإيميل (اختياري)', 'Email (optional)')}><input className={inputCls} type="email" dir="ltr" value={f.email} onChange={set('email')} /></Field>
-        <Field label={T('كلمة السر', 'Password')}><input className={inputCls} value={f.pw} onChange={set('pw')} autoComplete="new-password" /></Field>
+        <Field label={T('كلمة السر', 'Password')}><PasswordInput value={f.pw} onChange={set('pw')} autoComplete="new-password" /></Field>
         <Field label={T('الخدمة', 'Ministry')}><select className={inputCls} value={f.group} onChange={set('group')}><option value="">—</option>{gradegroups.map((g) => <option key={g} value={g}>{groupLabel(g)}</option>)}</select></Field>
         <ErrorText>{err}</ErrorText>
         <Btn type="submit" icon={Check} disabled={busy} className="w-full">{T('إنشاء الحساب', 'Create account')}</Btn>
@@ -142,7 +143,7 @@ function UsersTable({ me, say, gradegroups }) {
     </div>
     <p className="text-muted text-[14px] mt-2">{T('أمين الخدمة: غيّر صلاحيته لـ «أمين خدمة» واختار خدمته (لأمين ابتدائي يوم الجمعة اختار «ابتدائي يوم الجمعة» – حسابه بيجمع أولى لحد سادسة). الأسعار بتظهر لأمين الخدمة وخدام وسائل الإيضاح بس.', 'To make a coordinator, set the role to “Coordinator” and pick the ministry. Prices are shown to coordinators and A/V servants only.')}</p>
     {pw && <Modal title={T('كلمة سر جديدة لـ ', 'New password for ') + uName(pw.u)} onClose={() => setPw(null)}>
-      <Field label={T('كلمة السر الجديدة (6 حروف أو أكتر)', 'New password (6+ characters)')}><input className={inputCls} value={pw.v} onChange={(e) => setPw({ ...pw, v: e.target.value })} autoComplete="new-password" /></Field>
+      <Field label={T('كلمة السر الجديدة (6 حروف أو أكتر)', 'New password (6+ characters)')}><PasswordInput value={pw.v} onChange={(e) => setPw({ ...pw, v: e.target.value })} autoComplete="new-password" /></Field>
       <Btn className="w-full" icon={Check} disabled={pw.v.length < 6} onClick={async () => { try { await api(`/admin/users/${pw.u.id}/reset-password`, { method: 'POST', body: { password: pw.v } }); say(T('اتغيرت كلمة السر – ابعتها له', 'Password changed')); setPw(null); } catch (e) { say(e.message, 'warn'); } }}>{T('حفظ', 'Save')}</Btn>
     </Modal>}
     {add && <NewManager gradegroups={gradegroups} onClose={() => setAdd(false)} onDone={() => { setAdd(false); say(T('اتعمل الحساب', 'Account created')); load(); }} />}

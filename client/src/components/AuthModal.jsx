@@ -5,6 +5,7 @@ import { api, setToken } from '../lib/api.js';
 import { TITLES } from '../lib/text.js';
 import { groupLabel, pickableGroups } from '../lib/format.js';
 import { Modal, Btn, Field, ErrorText, inputCls } from './ui.jsx';
+import PasswordInput from './PasswordInput.jsx';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const digits = (s) => String(s || '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
@@ -54,7 +55,7 @@ export default function AuthModal({ gradegroups, onClose, onDone, startTab = 'lo
           <Field label={T('الاسم', 'Name')}><input className={inputCls} value={f.name} onChange={set('name')} autoComplete="name" placeholder={T('مثال: مارك بافلي', 'e.g. Mark Bavly')} /></Field>
         </>}
         <Field label={T('رقم الموبايل', 'Mobile number')}><input className={inputCls} inputMode="tel" dir="ltr" autoComplete="tel" value={f.phone} onChange={set('phone')} placeholder="01xxxxxxxxx" /></Field>
-        <Field label={T('كلمة السر', 'Password')}><input className={inputCls} type="password" autoComplete={tab === 'reg' ? 'new-password' : 'current-password'} value={f.pw} onChange={set('pw')} /></Field>
+        <Field label={T('كلمة السر', 'Password')}><PasswordInput autoComplete={tab === 'reg' ? 'new-password' : 'current-password'} value={f.pw} onChange={set('pw')} /></Field>
         {tab === 'reg' && <Field label={<>{T('الإيميل', 'Email')} <span className="text-muted font-semibold text-[14px]">{T('(اختياري – علشان توصلك رسايل الطلبات)', '(optional – for request emails)')}</span></>}>
           <input className={inputCls} type="email" inputMode="email" dir="ltr" autoComplete="email" value={f.email} onChange={set('email')} placeholder="name@gmail.com" />
         </Field>}
