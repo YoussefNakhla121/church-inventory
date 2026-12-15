@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Plus, FileSpreadsheet, ClipboardList, Package, Receipt, Users, RotateCcw, XCircle, History, Pencil, Trash2, Check, KeyRound, PackageCheck, Undo2, UserPlus } from 'lucide-react';
 import { T, L } from '../lib/i18n.js';
 import { api } from '../lib/api.js';
-import { money, itemName, uName, ROLE_LBL, uiRole, ymd } from '../lib/format.js';
+import { money, itemName, uName, ROLE_LBL, uiRole, ymd, groupLabel } from '../lib/format.js';
 import { TITLES } from '../lib/text.js';
 import { PLACEHOLDER } from '../lib/placeholder.js';
 import OrderCard from '../components/OrderCard.jsx';
@@ -92,9 +92,9 @@ function NewManager({ gradegroups, onClose, onDone }) {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const save = async (e) => {
     e.preventDefault(); setErr('');
-    if (!f.name.trim() || !f.email.trim() || !f.phone.trim() || f.pw.length < 6 || !f.group) return setErr(T('املأ كل البيانات (كلمة السر 6 حروف أو أكتر)', 'Fill in everything (password 6+ characters)'));
+    if (!f.name.trim() || !f.phone.trim() || f.pw.length < 6 || !f.group) return setErr(T('املأ الاسم ورقم الموبايل والخدمة وكلمة السر (6 حروف أو أكتر)', 'Fill in name, mobile number, ministry and password (6+ characters)'));
     setBusy(true);
-    try { await api('/auth/register-manager', { method: 'POST', body: { full_name: f.name.trim(), gmail: f.email.trim().toLowerCase(), phone: f.phone.trim(), password: f.pw, gradegroup: f.group } }); onDone(); }
+    try { await api('/auth/register-manager', { method: 'POST', body: { full_name: f.name.trim(), gmail: f.email.trim().toLowerCase() || undefined, phone: f.phone.trim(), password: f.pw, gradegroup: f.group } }); onDone(); }
     catch (e2) { setErr(e2.message); }
     setBusy(false);
   };
@@ -102,10 +102,10 @@ function NewManager({ gradegroups, onClose, onDone }) {
     <Modal title={T('حساب جديد لخادم وسائل إيضاح', 'New A/V servant (admin) account')} onClose={onClose}>
       <form onSubmit={save} noValidate>
         <Field label={T('الاسم', 'Name')}><input className={inputCls} value={f.name} onChange={set('name')} /></Field>
-        <Field label={T('الإيميل', 'Email')}><input className={inputCls} type="email" dir="ltr" value={f.email} onChange={set('email')} /></Field>
         <Field label={T('رقم الموبايل', 'Mobile number')}><input className={inputCls} inputMode="tel" dir="ltr" value={f.phone} onChange={set('phone')} /></Field>
+        <Field label={T('الإيميل (اختياري)', 'Email (optional)')}><input className={inputCls} type="email" dir="ltr" value={f.email} onChange={set('email')} /></Field>
         <Field label={T('كلمة السر', 'Password')}><input className={inputCls} value={f.pw} onChange={set('pw')} autoComplete="new-password" /></Field>
-        <Field label={T('الخدمة', 'Ministry')}><select className={inputCls} value={f.group} onChange={set('group')}><option value="">—</option>{gradegroups.map((g) => <option key={g} value={g}>{g}</option>)}</select></Field>
+        <Field label={T('الخدمة', 'Ministry')}><select className={inputCls} value={f.group} onChange={set('group')}><option value="">—</option>{gradegroups.map((g) => <option key={g} value={g}>{groupLabel(g)}</option>)}</select></Field>
         <ErrorText>{err}</ErrorText>
         <Btn type="submit" icon={Check} disabled={busy} className="w-full">{T('إنشاء الحساب', 'Create account')}</Btn>
       </form>
@@ -127,20 +127,20 @@ function UsersTable({ me, say, gradegroups }) {
     <div className="flex justify-end mb-3"><Btn kind="dark" icon={UserPlus} onClick={() => setAdd(true)}>{T('حساب جديد لخادم وسائل إيضاح', 'New A/V servant account')}</Btn></div>
     <div className="bg-white rounded-2xl border border-line overflow-x-auto">
       <table className="w-full text-[16px] min-w-[980px]">
-        <thead><tr className="bg-sand text-muted">{[T('الاسم', 'Name'), T('الإيميل / الموبايل', 'Email / phone'), T('اللقب', 'Title'), T('الخدمة', 'Ministry'), T('الصلاحية', 'Role'), ''].map((h, k) => <th key={k} className="text-start p-3 font-bold">{h}</th>)}</tr></thead>
+        <thead><tr className="bg-sand text-muted">{[T('الاسم', 'Name'), T('الموبايل / الإيميل', 'Phone / email'), T('اللقب', 'Title'), T('الخدمة', 'Ministry'), T('الصلاحية', 'Role'), ''].map((h, k) => <th key={k} className="text-start p-3 font-bold">{h}</th>)}</tr></thead>
         <tbody>{users.map((u) =>
           <tr key={u.id} className="border-t border-line">
             <td className="p-3 font-bold">{uName(u)}</td>
-            <td className="p-3 text-[14px]" dir="ltr"><span className="block">{u.gmail}</span><span className="text-muted">{u.phone}</span></td>
+            <td className="p-3 text-[14px]" dir="ltr"><span className="block font-bold">{u.phone}</span><span className="text-muted">{u.gmail || '—'}</span></td>
             <td className="p-3"><select className={sel} value={u.title ?? ''} onChange={(e) => patch(u, { title: e.target.value === '' ? null : +e.target.value })}><option value="">—</option>{TITLES.map((t, i) => <option key={i} value={i}>{L(t)}</option>)}</select></td>
             <td className="p-3"><select className={sel} value={u.gradegroup ?? ''} onChange={(e) => patch(u, { gradegroup: e.target.value || null })}><option value="">—</option>
-              {[...new Set([...gradegroups, ...(u.gradegroup ? [u.gradegroup] : [])])].map((g) => <option key={g} value={g}>{g}</option>)}</select></td>
+              {[...new Set([...gradegroups, ...(u.gradegroup ? [u.gradegroup] : [])])].map((g) => <option key={g} value={g}>{groupLabel(g)}</option>)}</select></td>
             <td className="p-3"><select className={sel} value={uiRole(u)} disabled={u.id === me.id} onChange={(e) => patch(u, { role: e.target.value })}>{Object.keys(ROLE_LBL).map((r) => <option key={r} value={r}>{L(ROLE_LBL[r])}</option>)}</select></td>
             <td className="p-3"><Btn kind="ghost" icon={KeyRound} className="!min-h-[44px]" onClick={() => setPw({ u, v: '' })}>{T('كلمة سر جديدة', 'New password')}</Btn></td>
           </tr>)}</tbody>
       </table>
     </div>
-    <p className="text-muted text-[14px] mt-2">{T('أمين الخدمة: غيّر صلاحيته لـ «أمين خدمة» واختار خدمته. الأسعار بتظهر لأمين الخدمة وخدام وسائل الإيضاح بس.', 'To make a coordinator, set the role to “Coordinator” and pick the ministry. Prices are shown to coordinators and A/V servants only.')}</p>
+    <p className="text-muted text-[14px] mt-2">{T('أمين الخدمة: غيّر صلاحيته لـ «أمين خدمة» واختار خدمته (لأمين ابتدائي يوم الجمعة اختار «ابتدائي يوم الجمعة» – حسابه بيجمع أولى لحد سادسة). الأسعار بتظهر لأمين الخدمة وخدام وسائل الإيضاح بس.', 'To make a coordinator, set the role to “Coordinator” and pick the ministry. Prices are shown to coordinators and A/V servants only.')}</p>
     {pw && <Modal title={T('كلمة سر جديدة لـ ', 'New password for ') + uName(pw.u)} onClose={() => setPw(null)}>
       <Field label={T('كلمة السر الجديدة (6 حروف أو أكتر)', 'New password (6+ characters)')}><input className={inputCls} value={pw.v} onChange={(e) => setPw({ ...pw, v: e.target.value })} autoComplete="new-password" /></Field>
       <Btn className="w-full" icon={Check} disabled={pw.v.length < 6} onClick={async () => { try { await api(`/admin/users/${pw.u.id}/reset-password`, { method: 'POST', body: { password: pw.v } }); say(T('اتغيرت كلمة السر – ابعتها له', 'Password changed')); setPw(null); } catch (e) { say(e.message, 'warn'); } }}>{T('حفظ', 'Save')}</Btn>

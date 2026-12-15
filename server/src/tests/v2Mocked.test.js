@@ -127,6 +127,7 @@ describe('v2 users and billing', () => {
         { id: 'r3', gradegroup: 'إعدادي', total_price: 20, requester: null },
       ]),
       users: ok([{ id: 'c1', full_name: 'مارك', title: 0, gradegroup: 'ابتدائي' }]),
+      gradegroup: ok([]),
     });
     const res = await request(app).get('/api/admin/billing').set(authHeader('manager'));
     expect(res.status).toBe(200);
@@ -151,11 +152,40 @@ describe('v2 ledger, history and me', () => {
         { id: 'r1', status: 'approved', gradegroup: 'ابتدائي', total_price: 10, paid: false, request_items: [] },
         { id: 'r2', status: 'completed', gradegroup: 'إعدادي', total_price: 10, paid: false, request_items: [] },
       ]),
+      gradegroup: ok([]),
     });
     const res = await request(app).get('/api/ledger').set(authHeader('requester'));
     expect(res.status).toBe(200);
     expect(res.body.requests.map((r) => r.id)).toEqual(['r1']);
     expect(res.body.requests[0]).toMatchObject({ fee: 10, paid: false, ministry: 'ابتدائي' });
+  });
+
+  // 1st–6th primary all bill to the Friday primary account and show in its coordinator's ledger.
+  it('rolls grade groups up into a shared ministry account', async () => {
+    mockTables(supabase, {
+      users: ok({ id: 'user-1', role: 'requester', is_coordinator: true, gradegroup: 'ابتدائي يوم الجمعة' }),
+      gradegroup: ok([{ name: 'اول وتاني', account_name: 'ابتدائي يوم الجمعة' }, { name: 'خامسة وسادسة', account_name: 'ابتدائي يوم الجمعة' }, { name: 'إعدادي', account_name: null }]),
+      requests: ok([
+        { id: 'a', status: 'approved', gradegroup: 'اول وتاني', total_price: 10, request_items: [] },
+        { id: 'b', status: 'completed', gradegroup: 'خامسة وسادسة', total_price: 20, request_items: [] },
+        { id: 'c', status: 'approved', gradegroup: 'إعدادي', total_price: 30, request_items: [] },
+      ]),
+    });
+    const res = await request(app).get('/api/ledger').set(authHeader('requester'));
+    expect(res.status).toBe(200);
+    expect(res.body.account).toBe('ابتدائي يوم الجمعة');
+    expect(res.body.requests.map((r) => r.id)).toEqual(['a', 'b']);
+    expect(res.body.requests[0].ministry).toBe('اول وتاني');
+  });
+
+  it('bills shared grade groups to one account', async () => {
+    mockTables(supabase, {
+      requests: ok([{ id: 'a', gradegroup: 'اول وتاني', total_price: 10 }, { id: 'b', gradegroup: 'تلاتة ورابعة', total_price: 15 }]),
+      users: ok([{ id: 'c1', full_name: 'مينا', title: 0, gradegroup: 'ابتدائي يوم الجمعة' }]),
+      gradegroup: ok([{ name: 'اول وتاني', account_name: 'ابتدائي يوم الجمعة' }, { name: 'تلاتة ورابعة', account_name: 'ابتدائي يوم الجمعة' }]),
+    });
+    const res = await request(app).get('/api/admin/billing').set(authHeader('manager'));
+    expect(res.body.billing).toEqual([{ ministry: 'ابتدائي يوم الجمعة', due: 25, count: 2, coordinators: ['أنكل مينا'] }]);
   });
 
   it('hides item history from servants', async () => {

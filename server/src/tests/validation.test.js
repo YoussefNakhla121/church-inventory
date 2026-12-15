@@ -34,14 +34,14 @@ describe('auth validation', () => {
   it('rejects login without a password', async () => {
     const response = await request(app)
       .post('/api/auth/login')
-      .send({ gmail: 'user@example.com' });
+      .send({ phone: '01012345678' });
 
     expect(response.status).toBe(400);
-    expect(response.body).toEqual({ error: 'gmail and password are required' });
+    expect(response.body).toEqual({ error: 'phone and password are required' });
   });
 
-  // This proves registration requires each field that the current route validates.
-  it.each(['full_name', 'gmail', 'password', 'phone', 'gradegroup'])(
+  // This proves registration requires each field that the current route validates (email is optional).
+  it.each(['full_name', 'password', 'phone', 'gradegroup'])(
     'rejects registration without %s',
     async (field) => {
       const body = {
@@ -118,7 +118,7 @@ describe('auth validation', () => {
 
     expect(response.status).toBe(400);
     expect(response.body).toEqual({
-      error: 'full_name, gmail, phone, and gradegroup are required',
+      error: 'full_name, phone, and gradegroup are required',
     });
   });
 });

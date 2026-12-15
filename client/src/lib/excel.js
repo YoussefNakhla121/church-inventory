@@ -58,7 +58,7 @@ export async function exportLedger({ title, subtitle, head, rows, totals, filena
   const XLSX = await X();
   const aoa = [[title], [subtitle], [], head, ...rows, [], ...totals];
   const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!cols'] = [14, 22, 34, 8, 14, 14, 14, 14, 14, 12].map((wch) => ({ wch }));
+  ws['!cols'] = [14, 22, 18, 34, 8, 18, 18, 14, 14, 14, 12].map((wch) => ({ wch }));
   const wb = XLSX.utils.book_new();
   wb.Workbook = { Views: [{ RTL: rtl }] };
   XLSX.utils.book_append_sheet(wb, ws, rtl ? 'حساب الخدمة' : 'Account');

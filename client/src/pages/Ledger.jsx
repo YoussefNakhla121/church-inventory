@@ -3,21 +3,21 @@ import { Download, Copy } from 'lucide-react';
 import { LANG, T } from '../lib/i18n.js';
 import { api } from '../lib/api.js';
 import { exportLedger } from '../lib/excel.js';
-import { fmtShort, fmtTime, fmtDur, durMin, money, itemName, uName, minName, ymd, reqUser } from '../lib/format.js';
+import { fmtShort, fmtTime, fmtDur, durMin, money, itemName, uName, ymd, reqUser } from '../lib/format.js';
 import OrderCard from '../components/OrderCard.jsx';
 import { Btn, Status, Spinner, ErrorText, statusLabel } from '../components/ui.jsx';
 
 /** Coordinator tab: everything the ministry (grade group) requested, what is due, Excel download. */
 export default function Ledger({ user, say }) {
-  const [all, setAll] = useState(null), [err, setErr] = useState(''), [f, setF] = useState('all'), [busy, setBusy] = useState(false);
-  useEffect(() => { api('/ledger').then((r) => setAll(r.requests)).catch((e) => setErr(e.message)); }, []);
+  const [all, setAll] = useState(null), [account, setAccount] = useState(null), [err, setErr] = useState(''), [f, setF] = useState('all'), [busy, setBusy] = useState(false);
+  useEffect(() => { api('/ledger').then((r) => { setAll(r.requests); setAccount(r.account); }).catch((e) => setErr(e.message)); }, []);
   if (err) return <section className="max-w-[1240px] mx-auto px-4 py-6"><ErrorText>{err}</ErrorText></section>;
   if (!all) return <Spinner />;
   const list = all.filter((o) => f === 'all' || (f === 'due' ? !o.paid : o.paid));
   const due = all.filter((o) => !o.paid).reduce((s, o) => s + o.fee, 0), paid = all.filter((o) => o.paid).reduce((s, o) => s + o.fee, 0);
   const total = list.reduce((s, o) => s + o.fee, 0);
-  const head = [T('التاريخ', 'Date'), T('الخادم', 'Servant'), T('الأدوات', 'Items'), T('القطع', 'Units'), T('من', 'From'), T('إلى', 'To'), T('المدة', 'Duration'), T('المبلغ (ج.م)', 'Amount (EGP)'), T('الحالة', 'Status'), T('السداد', 'Payment')];
-  const rowOf = (o) => [fmtShort(o.start), reqUser(o), o.items.map((i) => `${itemName(i)} × ${i.quantity}`).join('، '), o.items.reduce((s, i) => s + i.quantity, 0),
+  const head = [T('التاريخ', 'Date'), T('الخادم', 'Servant'), T('الفصل', 'Class'), T('الأدوات', 'Items'), T('القطع', 'Units'), T('من', 'From'), T('إلى', 'To'), T('المدة', 'Duration'), T('المبلغ (ج.م)', 'Amount (EGP)'), T('الحالة', 'Status'), T('السداد', 'Payment')];
+  const rowOf = (o) => [fmtShort(o.start), reqUser(o), o.ministry || '', o.items.map((i) => `${itemName(i)} × ${i.quantity}`).join('، '), o.items.reduce((s, i) => s + i.quantity, 0),
     `${fmtShort(o.start)} ${fmtTime(o.start)}`, `${fmtShort(o.end)} ${fmtTime(o.end)}`, fmtDur(durMin(o.start, o.end)), o.fee,
     statusLabel(o.status), o.paid ? T('تم السداد', 'Paid') : T('مستحق', 'Due')];
 
@@ -25,10 +25,10 @@ export default function Ledger({ user, say }) {
     setBusy(true);
     try {
       await exportLedger({
-        title: T('حساب خدمة ', 'Account – ') + minName(user.gradegroup), subtitle: `${T('أمين الخدمة: ', 'Coordinator: ')}${uName(user)} — ${fmtShort(ymd(new Date()))}`,
+        title: T('حساب خدمة ', 'Account – ') + (account || user.gradegroup || ''), subtitle: `${T('أمين الخدمة: ', 'Coordinator: ')}${uName(user)} — ${fmtShort(ymd(new Date()))}`,
         head, rows: list.map(rowOf), rtl: LANG === 'ar',
-        totals: [['', '', '', '', '', '', T('الإجمالي', 'Total'), total], ['', '', '', '', '', '', T('المستحق', 'Due'), list.filter((o) => !o.paid).reduce((s, o) => s + o.fee, 0)]],
-        filename: `${T('حساب', 'Account')} ${String(user.gradegroup || '').replace(/[^\p{L}\p{N} _-]+/gu, ' ').trim()} ${ymd(new Date())}.xlsx`,
+        totals: [['', '', '', '', '', '', '', T('الإجمالي', 'Total'), total], ['', '', '', '', '', '', '', T('المستحق', 'Due'), list.filter((o) => !o.paid).reduce((s, o) => s + o.fee, 0)]],
+        filename: `${T('حساب', 'Account')} ${String(account || user.gradegroup || '').replace(/[^\p{L}\p{N} _-]+/gu, ' ').trim()} ${ymd(new Date())}.xlsx`,
       });
     } catch { say(T('مقدرناش نجهّز الملف، جرّب تاني', 'Could not prepare the file'), 'warn'); }
     setBusy(false);
@@ -41,7 +41,7 @@ export default function Ledger({ user, say }) {
   return (
     <section className="max-w-[1240px] mx-auto px-4 py-6">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div><h2 className="text-2xl font-extrabold">{T('حساب الخدمة', 'Ministry account')}</h2><p className="text-muted">{minName(user.gradegroup)} · {uName(user)}</p></div>
+        <div><h2 className="text-2xl font-extrabold">{T('حساب الخدمة', 'Ministry account')}</h2><p className="text-muted">{account || user.gradegroup} · {uName(user)}</p></div>
         <div className="flex flex-wrap gap-2">
           <Btn kind="ok" icon={Download} disabled={busy || !list.length} onClick={xlsx}>{busy ? T('جاري التجهيز…', 'Preparing…') : T('تحميل Excel', 'Download Excel')}</Btn>
           <Btn kind="ghost" icon={Copy} disabled={!list.length} onClick={copy}>{T('نسخ الجدول', 'Copy table')}</Btn>
@@ -62,11 +62,11 @@ export default function Ledger({ user, say }) {
             <tbody>
               {list.map((o) => { const r = rowOf(o); return (
                 <tr key={o.id} className="border-t border-line align-top">
-                  {r.slice(0, 7).map((c, k) => <td key={k} className={`p-3 ${k === 2 ? 'font-bold' : ''} ${k > 3 ? 'whitespace-nowrap' : ''}`}>{c}</td>)}
+                  {r.slice(0, 8).map((c, k) => <td key={k} className={`p-3 ${k === 3 ? 'font-bold' : ''} ${k > 4 ? 'whitespace-nowrap' : ''}`}>{c}</td>)}
                   <td className="p-3 font-extrabold text-ok whitespace-nowrap">{money(o.fee)}</td>
                   <td className="p-3" colSpan={2}><Status o={o} showPay /></td>
                 </tr>); })}
-              <tr className="border-t-2 border-line bg-sand font-extrabold"><td className="p-3" colSpan={7}>{T('الإجمالي', 'Total')}</td><td className="p-3 whitespace-nowrap">{money(total)}</td><td colSpan={2} /></tr>
+              <tr className="border-t-2 border-line bg-sand font-extrabold"><td className="p-3" colSpan={8}>{T('الإجمالي', 'Total')}</td><td className="p-3 whitespace-nowrap">{money(total)}</td><td colSpan={2} /></tr>
             </tbody>
           </table>
         </div>
