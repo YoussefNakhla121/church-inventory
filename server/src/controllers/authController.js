@@ -2,65 +2,94 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const supabase = require('../config/supabase');
 const { schema } = require('../utils/schema');
+const { cleanPhone, phoneTail, isValidPhone } = require('../utils/phone');
 
 const SALT_ROUNDS = 10;
 const JWT_EXPIRES_IN = '7d';
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const signToken = (u) => jwt.sign(
+  { id: u.id, gmail: u.gmail ? String(u.gmail).toLowerCase() : null, role: u.role },
+  process.env.JWT_SECRET,
+  { expiresIn: JWT_EXPIRES_IN }
+);
+
+/** Users whose phone is the same number (stored as 01…, +201… or with spaces). */
+const usersWithPhone = async (phone, columns = 'id, phone') => {
+  const tail = phoneTail(phone);
+  if (tail.length < 8) return { data: [], error: null };
+  const { data, error } = await supabase.from('users').select(columns).like('phone', `%${tail}`);
+  if (error) return { data: null, error };
+  return { data: (data || []).filter((u) => cleanPhone(u.phone) === cleanPhone(phone)), error: null };
+};
 
 const createUser = async (req, res, role) => {
   try {
-    const { full_name, gmail, password, phone, gradegroup, title } = req.body;
+    const { full_name, gmail, password, gradegroup, title } = req.body;
     const trimmedFullName = full_name?.trim();
-    const normalizedGmail = gmail?.trim().toLowerCase();
+    const normalizedGmail = gmail?.trim().toLowerCase() || null;
+    const phone = cleanPhone(req.body.phone);
 
-    // ── Validate required fields ──────────────────────────────────────────────
-    if (!trimmedFullName || !normalizedGmail || !password || !phone || !gradegroup) {
-      return res.status(400).json({ error: 'full_name, gmail, password, phone, and grade_group are required' });
+    // ── Validate required fields (email is optional) ─────────────────────────
+    if (!trimmedFullName || !password || !phone || !gradegroup) {
+      return res.status(400).json({ error: 'full_name, phone, password and grade_group are required' });
+    }
+
+    if (!isValidPhone(phone)) {
+      return res.status(400).json({ error: 'Invalid phone number' });
     }
 
     if (password.length < 6) {
       return res.status(400).json({ error: 'password must be at least 6 characters' });
     }
 
-    // ── Check for existing gmail ────────────────────────────────────────────────
-    const { data: existing, error: lookupError } = await supabase
-      .from('users')
-      .select('id')
-      .ilike('gmail', normalizedGmail)
-      .maybeSingle();
-
-    if (lookupError) {
-      return res.status(500).json({ error: lookupError.message });
+    if (normalizedGmail && !EMAIL.test(normalizedGmail)) {
+      return res.status(400).json({ error: 'Invalid email address' });
     }
 
-    if (existing) {
-      return res.status(400).json({ error: 'Gmail already taken' });
+    // ── One account per phone number ─────────────────────────────────────────
+    const samePhone = await usersWithPhone(phone);
+    if (samePhone.error) return res.status(500).json({ error: samePhone.error.message });
+    if (samePhone.data.length) {
+      return res.status(400).json({ error: 'Phone already registered' });
+    }
+
+    // ── Check for existing email ─────────────────────────────────────────────
+    if (normalizedGmail) {
+      const { data: existing, error: lookupError } = await supabase
+        .from('users')
+        .select('id')
+        .ilike('gmail', normalizedGmail)
+        .maybeSingle();
+
+      if (lookupError) {
+        return res.status(500).json({ error: lookupError.message });
+      }
+
+      if (existing) {
+        return res.status(400).json({ error: 'Gmail already taken' });
+      }
     }
 
     // ── Hash password & insert user ───────────────────────────────────────────
     const password_hash = await bcrypt.hash(password, SALT_ROUNDS);
+    const withTitle = [0, 1].includes(title) && (await schema()).title;
 
     const { data: newUser, error: insertError } = await supabase
       .from('users')
       .insert({
         full_name: trimmedFullName, gmail: normalizedGmail, password_hash, phone, role, gradegroup,
         // أنكل / ميس — optional, only sent by the v2 interface
-        ...([0, 1].includes(title) && (await schema()).title ? { title } : {}),
+        ...(withTitle ? { title } : {}),
       })
-      .select('id, full_name, gmail, role, gradegroup')
+      .select('id, full_name, gmail, role, gradegroup, phone')
       .single();
 
     if (insertError) {
       return res.status(500).json({ error: insertError.message });
     }
 
-    // ── Issue JWT ─────────────────────────────────────────────────────────────
-    const token = jwt.sign(
-      { id: newUser.id, gmail: newUser.gmail, role: newUser.role },
-      process.env.JWT_SECRET,
-      { expiresIn: JWT_EXPIRES_IN }
-    );
-
-    return res.status(201).json({ token, user: newUser });
+    return res.status(201).json({ token: signToken(newUser), user: newUser });
   } catch (err) {
     console.error('register error:', err);
     return res.status(500).json({ error: 'Internal server error' });
@@ -69,64 +98,60 @@ const createUser = async (req, res, role) => {
 
 /**
  * POST /api/auth/register
- * Body: { full_name, gmail, password, phone, grade_group }
+ * Body: { full_name, phone, password, gradegroup, gmail? , title? }
  */
 const register = (req, res) => createUser(req, res, 'requester');
 
 /**
  * POST /api/auth/register-manager
- * Body: { full_name, gmail, password, phone, grade_group }
+ * Body: { full_name, phone, password, gradegroup, gmail? }
  */
 const registerManager = (req, res) => createUser(req, res, 'manager');
 
 /**
  * POST /api/auth/login
- * Body: { gmail, password }
+ * Body: { phone, password } — or { gmail, password } for accounts that sign in with email.
+ * A "phone" value containing "@" is treated as an email.
  */
 const login = async (req, res) => {
   try {
-    const { gmail, password } = req.body;
-    const normalizedGmail = gmail?.trim().toLowerCase();
+    const { password } = req.body;
+    const id = String(req.body.phone || req.body.gmail || '').trim();
+    const byEmail = id.includes('@');
 
-    // ── Validate required fields ──────────────────────────────────────────────
-    if (!normalizedGmail || !password) {
-      return res.status(400).json({ error: 'gmail and password are required' });
+    if (!id || !password) {
+      return res.status(400).json({ error: 'phone and password are required' });
     }
 
-    // ── Fetch user by gmail ─────────────────────────────────────────────────────
-    const { data: user, error } = await supabase
-      .from('users')
-      .select('id, full_name, gmail, password_hash, role, phone, gradegroup')
-      .ilike('gmail', normalizedGmail)
-      .maybeSingle();
-
-    if (error) {
-      return res.status(500).json({ error: error.message });
+    let candidates;
+    if (byEmail) {
+      const { data, error } = await supabase
+        .from('users')
+        .select('id, full_name, gmail, password_hash, role, phone, gradegroup')
+        .ilike('gmail', id.toLowerCase())
+        .maybeSingle();
+      if (error) return res.status(500).json({ error: error.message });
+      candidates = data ? [data] : [];
+    } else {
+      const { data, error } = await usersWithPhone(id, 'id, full_name, gmail, password_hash, role, phone, gradegroup');
+      if (error) return res.status(500).json({ error: error.message });
+      candidates = data;
     }
+
+    // Several old accounts may share a number: the one whose password matches signs in (managers first).
+    const matches = [];
+    for (const u of candidates) {
+      if (await bcrypt.compare(password, u.password_hash)) matches.push(u);
+    }
+    const user = matches.find((u) => u.role === 'manager') || matches[0];
 
     if (!user) {
-      return res.status(401).json({ error: 'Invalid gmail or password' });
+      return res.status(401).json({ error: byEmail ? 'Invalid gmail or password' : 'Invalid phone or password' });
     }
-
-    // ── Compare password ──────────────────────────────────────────────────────
-    const match = await bcrypt.compare(password, user.password_hash);
-
-    if (!match) {
-      return res.status(401).json({ error: 'Invalid gmail or password' });
-    }
-
-    const normalizedUserGmail = user.gmail.toLowerCase();
-
-    // ── Issue JWT ─────────────────────────────────────────────────────────────
-    const token = jwt.sign(
-      { id: user.id, gmail: normalizedUserGmail, role: user.role },
-      process.env.JWT_SECRET,
-      { expiresIn: JWT_EXPIRES_IN }
-    );
 
     return res.status(200).json({
-      token,
-      user: { id: user.id, full_name: user.full_name, gmail: normalizedUserGmail, role: user.role, phone: user.phone, gradegroup: user.gradegroup },
+      token: signToken(user),
+      user: { id: user.id, full_name: user.full_name, gmail: user.gmail ? user.gmail.toLowerCase() : null, role: user.role, phone: user.phone, gradegroup: user.gradegroup },
     });
   } catch (err) {
     console.error('login error:', err);
@@ -136,54 +161,60 @@ const login = async (req, res) => {
 
 /**
  * PUT /api/auth/profile
- * Body: { full_name, gmail, phone, gradegroup }
+ * Body: { full_name, phone, gradegroup, gmail?, title? }
  * Headers: Authorization: Bearer <token>
  */
 const updateProfile = async (req, res) => {
   try {
-    const { full_name, gmail, phone, gradegroup, title } = req.body;
+    const { full_name, gradegroup, title } = req.body;
     const trimmedFullName = full_name?.trim();
+    const gmail = req.body.gmail?.trim().toLowerCase() || null;
+    const phone = cleanPhone(req.body.phone);
     const userId = req.user?.id;
 
     if (!userId) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
 
-    // ── Validate required fields ──────────────────────────────────────────────
-    if (!trimmedFullName || !gmail || !phone || !gradegroup) {
-      return res.status(400).json({ error: 'full_name, gmail, phone, and gradegroup are required' });
+    // ── Validate required fields (email is optional) ─────────────────────────
+    if (!trimmedFullName || !phone || !gradegroup) {
+      return res.status(400).json({ error: 'full_name, phone, and gradegroup are required' });
     }
 
-    // ── Check if new gmail is taken by another user ─────────────────────────
-    const { data: currentUser, error: fetchError } = await supabase
-      .from('users')
-      .select('gmail')
-      .eq('id', userId)
-      .single();
-
-    if (fetchError) {
-      return res.status(500).json({ error: fetchError.message });
+    if (!isValidPhone(phone)) {
+      return res.status(400).json({ error: 'Invalid phone number' });
     }
 
-    // If gmail changed, check it's not taken
-    if (currentUser.gmail !== gmail) {
+    if (gmail && !EMAIL.test(gmail)) {
+      return res.status(400).json({ error: 'Invalid email address' });
+    }
+
+    // ── Phone and email must not belong to someone else ──────────────────────
+    const samePhone = await usersWithPhone(phone);
+    if (samePhone.error) return res.status(500).json({ error: samePhone.error.message });
+    if (samePhone.data.some((u) => u.id !== userId)) {
+      return res.status(400).json({ error: 'Phone already registered' });
+    }
+
+    if (gmail) {
       const { data: existing } = await supabase
         .from('users')
         .select('id')
-        .eq('gmail', gmail)
+        .ilike('gmail', gmail)
         .maybeSingle();
 
-      if (existing) {
+      if (existing && existing.id !== userId) {
         return res.status(400).json({ error: 'Gmail already taken' });
       }
     }
 
     // ── Update user profile ───────────────────────────────────────────────────
+    const withTitle = (title === null || [0, 1].includes(title)) && (await schema()).title;
     const { data: updatedUser, error: updateError } = await supabase
       .from('users')
       .update({
         full_name: trimmedFullName, gmail, phone, gradegroup,
-        ...((title === null || [0, 1].includes(title)) && (await schema()).title ? { title } : {}),
+        ...(withTitle ? { title } : {}),
       })
       .eq('id', userId)
       .select('id, full_name, gmail, role, phone, gradegroup')

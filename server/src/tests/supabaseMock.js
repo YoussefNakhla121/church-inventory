@@ -20,6 +20,7 @@ export function fakeQuery(result) {
     'range',
     'limit',
     'neq',
+    'like',
   ]) {
     q[method] = vi.fn(() => q);
   }

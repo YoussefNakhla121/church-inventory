@@ -157,6 +157,19 @@ const requireCoordOrManager = ah(async (req, res, next) => {
 
 const effectiveGradegroup = (r) => r.gradegroup || r.requester?.gradegroup || null;
 
+/**
+ * Ministry accounts: a grade group can bill to another account (gradegroup.account_name),
+ * e.g. 1st–6th primary all go to «ابتدائي يوم الجمعة». Empty = the grade group is its own account.
+ */
+const loadAccounts = async () => {
+  let { data, error } = await supabase.from('gradegroup').select('name, account_name');
+  if (error) ({ data, error } = await supabase.from('gradegroup').select('name'));
+  const map = new Map();
+  for (const g of data || []) if (g.name && g.account_name) map.set(String(g.name).trim(), String(g.account_name).trim());
+  return map;
+};
+const accountOf = (map, g) => (g ? map.get(g) || g : null);
+
 // ── health / meta ────────────────────────────────────────────────────────────
 // A daily Vercel cron hits this so the free Supabase project never pauses for inactivity.
 router.get('/keepalive', ah(async (_req, res) => {
@@ -165,13 +178,15 @@ router.get('/keepalive', ah(async (_req, res) => {
 }));
 
 router.get('/meta', ah(async (_req, res) => {
-  const [groups, cats] = await Promise.all([
+  const [groups, cats, accounts] = await Promise.all([
     supabase.from('gradegroup').select('name').not('name', 'is', null).order('name', { ascending: true }),
     supabase.from('items').select('category').eq('is_active', true),
+    loadAccounts(),
   ]);
   const gradegroups = (must(groups) || []).map((g) => String(g.name || '').trim()).filter(Boolean);
   const categories = [...new Set((must(cats) || []).map((r) => r.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
-  res.json({ gradegroups, categories, schema_ready: (await schema()).ready });
+  // accounts: grade group → the ministry account it bills to (shown next to its name)
+  res.json({ gradegroups, categories, accounts: Object.fromEntries(accounts), schema_ready: (await schema()).ready });
 }));
 
 // ── auth ─────────────────────────────────────────────────────────────────────
@@ -181,7 +196,7 @@ router.get('/auth/me', auth, ah(async (req, res) => {
   // If a manager changed this account's role since login, hand out a token with the new role
   // (the original endpoints read the role from the token).
   const fresh = me.role !== req.user.role
-    ? jwt.sign({ id: me.id, gmail: String(me.gmail || '').toLowerCase(), role: me.role }, process.env.JWT_SECRET, { expiresIn: '7d' })
+    ? jwt.sign({ id: me.id, gmail: me.gmail ? String(me.gmail).toLowerCase() : null, role: me.role }, process.env.JWT_SECRET, { expiresIn: '7d' })
     : undefined;
   res.json({ user: publicUser(me), ...(fresh ? { token: fresh } : {}) });
 }));
@@ -249,12 +264,16 @@ router.get('/requests/:id/view', auth, ah(async (req, res) => {
 router.get('/ledger', auth, ah(async (req, res) => {
   const me = await loadMe(req);
   if (!me?.is_coordinator) return fail(res, 403, 'Access denied: coordinators only');
-  if (!me.gradegroup) return res.json({ requests: [] });
+  if (!me.gradegroup) return res.json({ account: null, requests: [] });
+  const accounts = await loadAccounts();
+  const account = accountOf(accounts, me.gradegroup);
   const cols = requestSelect(await schema());
   const rows = must(await supabase.from('requests').select(cols).in('status', BILLABLE)
     .order('start_time', { ascending: false }).limit(2000));
   res.json({
-    requests: (rows || []).filter((r) => effectiveGradegroup(r) === me.gradegroup)
+    account,
+    groups: [...new Set([account, ...[...accounts].filter(([, a]) => a === account).map(([g]) => g)])],
+    requests: (rows || []).filter((r) => accountOf(accounts, effectiveGradegroup(r)) === account)
       .map((r) => shapeRequest(r, { price: true, contact: false })),
   });
 }));
@@ -404,13 +423,14 @@ const unpaidRequests = async () => must(await supabase.from('requests')
 admin.get('/billing', ah(async (_req, res) => {
   if (!(await needs(res, 'paid'))) return;
   const sc = await schema();
-  const [rows, coords] = await Promise.all([
+  const [rows, coords, accounts] = await Promise.all([
     unpaidRequests(),
     sc.coord ? supabase.from('users').select(`id, full_name, gradegroup${sc.title ? ', title' : ''}`).eq('is_coordinator', true).then(must) : [],
+    loadAccounts(),
   ]);
   const by = new Map();
   for (const r of rows) {
-    const g = effectiveGradegroup(r);
+    const g = accountOf(accounts, effectiveGradegroup(r));
     if (!g) continue;
     const b = by.get(g) || { ministry: g, due: 0, count: 0 };
     b.due += Number(r.total_price || 0); b.count += 1;
@@ -418,7 +438,7 @@ admin.get('/billing', ah(async (_req, res) => {
   }
   res.json({
     billing: [...by.values()].sort((a, b) => b.due - a.due)
-      .map((b) => ({ ...b, coordinators: (coords || []).filter((c) => c.gradegroup === b.ministry).map(userLabel) })),
+      .map((b) => ({ ...b, coordinators: (coords || []).filter((c) => accountOf(accounts, c.gradegroup) === b.ministry).map(userLabel) })),
   });
 }));
 
@@ -426,7 +446,8 @@ admin.post('/billing/settle', ah(async (req, res) => {
   const g = String(req.body?.ministry || '').trim();
   if (!g) return fail(res, 400, 'ministry is required');
   if (!(await needs(res, 'paid'))) return;
-  const ids = (await unpaidRequests()).filter((r) => effectiveGradegroup(r) === g).map((r) => r.id);
+  const accounts = await loadAccounts();
+  const ids = (await unpaidRequests()).filter((r) => accountOf(accounts, effectiveGradegroup(r)) === g).map((r) => r.id);
   if (ids.length) must(await supabase.from('requests').update({ paid: true, paid_at: new Date().toISOString() }).in('id', ids));
   res.json({ ok: true, settled: ids.length });
 }));
@@ -480,4 +501,4 @@ router.use((err, _req, res, _next) => {
 });
 
 module.exports = router;
-module.exports._test = { itemColumns, shapeItem, shapeRequest, effectiveGradegroup, canSeePrice, userLabel };
+module.exports._test = { itemColumns, shapeItem, shapeRequest, effectiveGradegroup, canSeePrice, userLabel, accountOf };

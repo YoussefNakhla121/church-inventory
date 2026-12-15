@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Minus, Plus, Calendar as CalIcon, Clock, User, Receipt, Check, Trash2, ShoppingBag, AlertTriangle } from 'lucide-react';
 import { T } from '../lib/i18n.js';
 import { api } from '../lib/api.js';
-import { addDays, ymd, atTime, fmtDate, fmtTime, fmtDur, money, itemName, uName, minName, uiRole, durMin } from '../lib/format.js';
+import { addDays, ymd, atTime, fmtDate, fmtTime, fmtDur, money, itemName, uName, minName, uiRole, durMin, groupLabel } from '../lib/format.js';
 import { estimatePrice } from '../lib/price.js';
 import { TIME_MIN, TIME_MAX, TIME_STEP, MAX_DAYS_AHEAD } from '../lib/text.js';
 import Calendar from './Calendar.jsx';
@@ -146,7 +146,7 @@ export default function BookingModal({ cart, setCart, items, user, gradegroups, 
           {role === 'admin' && <Field label={T('الطلب ده لأي خدمة؟', 'Which ministry is this for?')}>
             <select className={inputCls} value={group} onChange={(e) => setGroup(e.target.value)}>
               <option value="">{T('اختار الخدمة', 'Choose a ministry')}</option>
-              {(gradegroups || []).map((g) => <option key={g} value={g}>{g}</option>)}
+              {(gradegroups || []).map((g) => <option key={g} value={g}>{groupLabel(g)}</option>)}
             </select>
           </Field>}
 

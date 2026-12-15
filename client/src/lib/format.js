@@ -6,7 +6,13 @@ export const ROLE_LBL = { servant: ['خادم', 'Servant'], coord: ['أمين خ
 
 /** Database roles → interface roles: manager = admin, requester + coordinator flag = coord. */
 export const uiRole = (u) => (!u ? 'guest' : u.role === 'manager' ? 'admin' : u.is_coordinator ? 'coord' : 'servant');
-export const minName = (g) => g || L(TEAM);
+/** Grade group → the ministry account it bills to (from /api/meta), e.g. «اول وتاني» → «ابتدائي يوم الجمعة». */
+let ACCOUNTS = {};
+export const setAccounts = (a) => { ACCOUNTS = a || {}; };
+export const accountOf = (g) => (g ? ACCOUNTS[g] || g : null);
+/** Grade group name with its account next to it: «اول وتاني – ابتدائي يوم الجمعة». */
+export const groupLabel = (g) => (!g ? '' : ACCOUNTS[g] ? `${g} – ${ACCOUNTS[g]}` : g);
+export const minName = (g) => (g ? groupLabel(g) : L(TEAM));
 export const uName = (u) => (u ? (u.title != null && TITLES[u.title] ? L(TITLES[u.title]) + ' ' : '') + (u.full_name || u.name || '') : '');
 /** Person on a request, with أنكل / ميس (or Uncle / Miss) in the current language. */
 export const reqUser = (o) => (o?.user ? uName({ title: o.user.title, full_name: o.user.name }) || o.user.label : '');

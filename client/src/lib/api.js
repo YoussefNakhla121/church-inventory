@@ -34,6 +34,11 @@ export async function api(path, { method = 'GET', body, params } = {}) {
 // The server answers in English; show the common messages in Arabic too.
 const AR = [
   [/invalid gmail or password/i, 'الإيميل أو كلمة السر غلط'],
+  [/invalid phone or password/i, 'رقم الموبايل أو كلمة السر غلط'],
+  [/phone already registered/i, 'الرقم ده متسجل قبل كده، جرّب تسجيل الدخول'],
+  [/invalid phone number/i, 'رقم الموبايل مش صحيح'],
+  [/invalid email address/i, 'الإيميل مش مكتوب صح'],
+  [/phone and password are required/i, 'اكتب رقم الموبايل وكلمة السر'],
   [/gmail already taken/i, 'الإيميل ده متسجل قبل كده، جرّب تسجيل الدخول'],
   [/password must be at least 6/i, 'كلمة السر لازم تكون 6 حروف أو أكتر'],
   [/at most 90 days in advance/i, 'تقدر تحجز لحد 90 يوم قدام بس'],

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { LayoutGrid, ClipboardList, Receipt, Shield, LogIn, LogOut, User, Trash2, ShoppingBag, ArrowLeft, ArrowRight } from 'lucide-react';
 import { LANG, setLANG, T, L } from './lib/i18n.js';
 import { api, getToken, setToken } from './lib/api.js';
-import { uName, minName, itemName, ROLE_LBL, uiRole } from './lib/format.js';
+import { uName, minName, itemName, ROLE_LBL, uiRole, setAccounts } from './lib/format.js';
 import Catalog from './pages/Catalog.jsx';
 import MyRequests from './pages/MyRequests.jsx';
 import Ledger from './pages/Ledger.jsx';
@@ -38,7 +38,7 @@ export default function App() {
   const say = useCallback((m, k = 'ok') => { setToast({ m, k }); clearTimeout(tRef.current); tRef.current = setTimeout(() => setToast(null), 3500); }, []);
   const loadItems = useCallback(() => api('/catalog', { params: { start: win?.start, end: win?.end, all: role === 'admin' ? 1 : undefined } })
     .then((r) => setItems(r.items)).catch((e) => say(e.message, 'warn')), [say, win, role]);
-  const loadMeta = useCallback(() => api('/meta').then(setMeta).catch(() => {}), []);
+  const loadMeta = useCallback(() => api('/meta').then((m) => { setAccounts(m.accounts); setMeta(m); }).catch(() => {}), []);
   const changed = () => { loadItems(); setVersion((v) => v + 1); };
 
   useEffect(() => {
