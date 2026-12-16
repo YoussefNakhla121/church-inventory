@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { LayoutGrid, ClipboardList, Receipt, Shield, LogIn, LogOut, User, Trash2, ShoppingBag, ArrowLeft, ArrowRight } from 'lucide-react';
-import { LANG, setLANG, T, L } from './lib/i18n.js';
+import { LayoutGrid, ClipboardList, Receipt, Shield, Trash2, ShoppingBag, ArrowLeft, ArrowRight } from 'lucide-react';
+import { LANG, setLANG, T } from './lib/i18n.js';
 import { api, getToken, setToken } from './lib/api.js';
-import { uName, minName, itemName, ROLE_LBL, uiRole, setAccounts } from './lib/format.js';
+import { uName, itemName, uiRole, setAccounts } from './lib/format.js';
+import Navbar from './components/Navbar.jsx';
 import Catalog from './pages/Catalog.jsx';
 import MyRequests from './pages/MyRequests.jsx';
 import Ledger from './pages/Ledger.jsx';
@@ -76,33 +77,17 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="bg-brand-800 text-white sticky top-0 z-40">
-        <div className="max-w-[1240px] mx-auto px-4 py-2.5 flex flex-wrap items-center gap-x-5 gap-y-2">
-          <button onClick={() => setView('catalog')} className="flex items-center gap-3 text-start">
-            <img src="/logo.jpg" alt={T('شعار خدمة وسائل الإيضاح', 'Ministry logo')} className="w-12 h-12 rounded-full bg-white" />
-            <span><span className="block text-[12px] opacity-80 leading-tight">{T('كنيسة مار مرقس الرسول بالجيزة', 'St. Mark Church – Giza')}</span>
-              <span className="block text-lg font-extrabold leading-tight">{T('خدمة وسائل الإيضاح', 'Teaching Aids Ministry')}</span></span>
-          </button>
-          {nav.length > 1 && <nav className="flex gap-1 overflow-x-auto order-last w-full md:order-none md:w-auto">
-            {nav.map(([k, l, Ic]) => <button key={k} onClick={() => setView(k)} aria-current={current === k ? 'page' : undefined}
-              className={`shrink-0 min-h-[44px] rounded-xl px-3 font-bold flex items-center gap-2 ${current === k ? 'bg-white/15 text-white' : 'text-white/80 hover:text-white'}`}><Ic size={19} />{l}</button>)}
-          </nav>}
-          <div className="ms-auto flex flex-wrap items-center gap-2">
-            <div className="flex rounded-xl border border-white/25 p-0.5" role="group" aria-label="Language">
-              <button onClick={() => setLang('en')} className={`px-3 min-h-[40px] rounded-lg font-bold text-[14px] ${lang === 'en' ? 'bg-white text-brand-800' : ''}`}>English</button>
-              <button onClick={() => setLang('ar')} className={`px-3 min-h-[40px] rounded-lg font-bold text-[14px] ${lang === 'ar' ? 'bg-white text-brand-800' : ''}`}>عربي</button>
-            </div>
-            {user ? <>
-              <button onClick={() => setView('profile')} title={T('حسابي', 'My profile')} aria-current={current === 'profile' ? 'page' : undefined}
-                className={`min-h-[44px] rounded-full border ps-1 pe-3 flex items-center gap-2 text-[14px] text-start hover:bg-white/10 ${current === 'profile' ? 'border-white bg-white/15' : 'border-white/25'}`}>
-                <span className="w-9 h-9 rounded-full bg-brand grid place-items-center"><User size={18} /></span>
-                <span><b>{uName(user)}</b><span className="block text-[12px] opacity-80 leading-tight">{L(ROLE_LBL[role])}{role !== 'admin' && user.gradegroup ? ' · ' + minName(user.gradegroup) : ''}</span></span>
-              </button>
-              <button onClick={logout} className="min-h-[44px] rounded-xl border border-white/25 px-3 font-bold flex items-center gap-2 hover:bg-white/10"><LogOut size={18} />{T('خروج', 'Sign out')}</button>
-            </> : <button onClick={() => setModal({ t: 'auth' })} className="min-h-[44px] rounded-xl bg-brand hover:bg-brand-700 px-4 font-bold flex items-center gap-2"><LogIn size={20} />{T('دخول / حساب جديد', 'Sign in / Register')}</button>}
-          </div>
-        </div>
-      </header>
+      <Navbar
+        lang={lang}
+        setLang={setLang}
+        user={user}
+        role={role}
+        nav={nav}
+        current={current}
+        setView={setView}
+        onAuth={() => setModal({ t: 'auth' })}
+        onLogout={logout}
+      />
 
       <main className="flex-1">
         {!ready ? <Spinner />
