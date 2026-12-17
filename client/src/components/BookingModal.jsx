@@ -6,6 +6,7 @@ import { addDays, ymd, atTime, fmtDate, fmtTime, fmtDur, money, itemName, uName,
 import { estimatePrice } from '../lib/price.js';
 import { TIME_MIN, TIME_MAX, TIME_STEP, MAX_DAYS_AHEAD } from '../lib/text.js';
 import Calendar from './Calendar.jsx';
+import LessonPicker from './LessonPicker.jsx';
 import { Modal, Btn, Field, ErrorText, inputCls } from './ui.jsx';
 import { PLACEHOLDER } from '../lib/placeholder.js';
 
@@ -36,7 +37,10 @@ export default function BookingModal({ cart, setCart, items, user, gradegroups, 
   const valid = !tooEarly && !backwards;
   const byId = useMemo(() => new Map((items || []).map((i) => [i.id, i])), [items]);
   const mine = myGroups(user), pickGroup = role === 'admin' || mine.length > 1;
-  const lines = cart.map((c) => ({ ...c, it: byId.get(c.id) })).filter((l) => l.it);
+  // lessons picked per item; ids of lessons that no longer exist are dropped
+  const lines = cart.map((c) => ({ ...c, it: byId.get(c.id) })).filter((l) => l.it)
+    .map((l) => ({ ...l, lessons: (l.lessons || []).filter((id) => (l.it.lessons || []).some((x) => x.id === id)) }));
+  const needLesson = lines.filter((l) => l.it.lessons?.length && !l.lessons.length);
   const startIso = start.toISOString(), endIso = end.toISOString();
 
   useEffect(() => {
@@ -49,6 +53,7 @@ export default function BookingModal({ cart, setCart, items, user, gradegroups, 
   }, [startIso, endIso, valid]);
 
   const availOf = (id) => (avail[id] ?? byId.get(id)?.available ?? 0);
+  const setLessons = (id, ids) => setCart(cart.map((c) => (c.id === id ? { ...c, lessons: ids } : c)));
   const setQty = (id, q) => setCart(cart.map((c) => (c.id === id ? { ...c, qty: q } : c)));
   const remove = (id) => setCart(cart.filter((c) => c.id !== id));
   const short = lines.filter((l) => l.qty > availOf(l.id));
@@ -61,7 +66,7 @@ export default function BookingModal({ cart, setCart, items, user, gradegroups, 
     try {
       const r = await api('/requests', { method: 'POST', body: {
         start_time: startIso, end_time: endIso, notes: notes.trim() || null, gradegroup: group || undefined,
-        items: lines.map((l) => ({ item_id: l.id, quantity_requested: l.qty })),
+        items: lines.map((l) => ({ item_id: l.id, quantity_requested: l.qty, ...(l.lessons.length ? { lesson_ids: l.lessons } : {}) })),
       } });
       setDone({ id: r.request_id, lines, start: startIso, end: endIso, fee: showPrice ? est.total : null });
       setCart([]); onBooked();
@@ -76,7 +81,8 @@ export default function BookingModal({ cart, setCart, items, user, gradegroups, 
       <div className="mx-auto w-16 h-16 rounded-full bg-ok text-white grid place-items-center mb-4"><Check size={36} /></div>
       <p className="text-center font-bold mb-3">{T('طلبك اتأكد تلقائي والأدوات اتحجزت لك.', 'Your request is confirmed and the items are reserved.')}</p>
       <div className="rounded-2xl bg-sand border border-line p-4 space-y-2 mb-4 text-[16px]">
-        {done.lines.map((l) => <p key={l.id}><b>{itemName(l.it)}</b> × {l.qty}</p>)}
+        {done.lines.map((l) => <p key={l.id}><b>{itemName(l.it)}</b> × {l.qty}
+          {l.lessons.length > 0 && <span className="block text-[15px] text-muted">{T('الدرس: ', 'Lesson: ')}<bdi>{l.it.lessons.filter((x) => l.lessons.includes(x.id)).map((x) => x.title).join('، ')}</bdi></span>}</p>)}
         <p className="flex items-center gap-2"><CalIcon size={18} className="text-brand" />{fmtDate(done.start)} · {fmtTime(done.start)}</p>
         <p className="flex items-center gap-2"><Clock size={18} className="text-brand" />{T('الرجوع:', 'Return:')} {fmtDate(done.end)} · {fmtTime(done.end)}</p>
         {done.fee != null && <p className="flex items-center gap-2 font-bold"><Receipt size={18} className="text-brand" />{money(done.fee)}</p>}
@@ -116,6 +122,7 @@ export default function BookingModal({ cart, setCart, items, user, gradegroups, 
                   <span className="text-muted text-[14px]">{T(`من ${l.it.total_quantity}`, `of ${l.it.total_quantity}`)}</span>
                   {showPrice && <span className="ms-auto font-bold text-ok">{money(l.it.price)} <span className="text-muted font-semibold text-[13px]">{T('/ ساعة', '/ hour')}</span></span>}
                 </div>
+                {l.it.lessons?.length > 0 && <LessonPicker it={l.it} selected={l.lessons} onChange={(ids) => setLessons(l.id, ids)} />}
               </div>);
           })}</div>
           <Field label={T('ملاحظات إضافية (اختياري)', 'Extra notes (optional)')}>
@@ -172,8 +179,9 @@ export default function BookingModal({ cart, setCart, items, user, gradegroups, 
             <p className="text-[14px] mt-1 text-ink">{T('قلّل الكمية أو غيّر الوقت وجرّب تاني.', 'Lower the quantity or change the time and try again.')}</p>
           </div>}
           <ErrorText>{err}</ErrorText>
+          {!!needLesson.length && <p className="mb-3 text-bad font-bold text-[15px]">{T('اختار الدرس لـ: ', 'Choose a lesson for: ')}{needLesson.map((l) => itemName(l.it)).join('، ')}</p>}
           {!!short.length && !conflicts && <p className="mb-3 text-bad font-bold text-[15px]">{T('فيه أدوات الكمية المطلوبة منها أكتر من المتاح في الوقت ده.', 'Some quantities are more than what is free at that time.')}</p>}
-          <Btn className="w-full text-lg" icon={Check} disabled={!valid || busy || !lines.length || !!short.length || checking} onClick={submit}>{busy ? T('لحظة…', 'One moment…') : T('تأكيد الطلب', 'Confirm request')}</Btn>
+          <Btn className="w-full text-lg" icon={Check} disabled={!valid || busy || !lines.length || !!short.length || checking || !!needLesson.length} onClick={submit}>{busy ? T('لحظة…', 'One moment…') : T('تأكيد الطلب', 'Confirm request')}</Btn>
         </div>
       </div>
     </Modal>

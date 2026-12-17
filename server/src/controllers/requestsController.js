@@ -62,6 +62,18 @@ const createRequest = async (req, res) => {
       }
     }
 
+    // ── Lessons picked for items such as the felt board must belong to that item ─
+    const lessonPicks = items.filter((i) => Array.isArray(i.lesson_ids) && i.lesson_ids.length);
+    if (lessonPicks.length) {
+      const ids = [...new Set(lessonPicks.flatMap((i) => i.lesson_ids))];
+      const { data: found, error: lessonErr } = await supabase.from('item_lessons').select('id, item_id').in('id', ids);
+      if (lessonErr) return res.status(500).json({ error: lessonErr.message });
+      const owner = Object.fromEntries((found || []).map((l) => [l.id, l.item_id]));
+      if (lessonPicks.some((i) => i.lesson_ids.some((id) => owner[id] !== i.item_id))) {
+        return res.status(400).json({ error: 'Invalid lesson for this item' });
+      }
+    }
+
     // ── Validate gradegroup for managers ──────────────────────────────────────
     if (req.user.role === 'manager') {
       if (!gradegroup || gradegroup.trim() === '') {
@@ -108,7 +120,7 @@ const createRequest = async (req, res) => {
       p_start_time: start.toISOString(),
       p_end_time: end.toISOString(),
       p_notes: notes || null,
-      p_items: items,
+      p_items: items.map((i) => ({ item_id: i.item_id, quantity_requested: i.quantity_requested })),
       p_gradegroup: gradegroup ?? null,
     });
 
@@ -150,6 +162,18 @@ const createRequest = async (req, res) => {
       } catch (priceErr) {
         // Non-fatal: log but don't block the response
         console.error('total_price calculation error:', priceErr);
+      }
+    }
+
+    // Remember which lesson(s) each item was taken for
+    if (data.success && data.request_id && lessonPicks.length && (await schema()).orderLessons) {
+      try {
+        await Promise.all(lessonPicks.map((i) => supabase.from('request_items')
+          .update({ lesson_ids: i.lesson_ids })
+          .eq('request_id', data.request_id)
+          .eq('item_id', i.item_id)));
+      } catch (lessonSaveErr) {
+        console.error('lesson save error:', lessonSaveErr);
       }
     }
 

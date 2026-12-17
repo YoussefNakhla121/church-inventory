@@ -95,7 +95,7 @@ const requestSelect = (sc) => `
   id, requester_id, start_time, end_time, notes, status, gradegroup, total_price,${sc.paid ? ' paid, paid_at,' : ''}
   rejection_reason, rejection_detail, created_at,
   requester:users!requests_requester_id_fkey ( id, full_name, gmail, phone, gradegroup${sc.title ? ', title' : ''} ),
-  request_items ( id, quantity_requested, items ( id, name,${sc.nameEn ? ' name_en,' : ''} photo_url ) )`;
+  request_items ( id, quantity_requested,${sc.orderLessons ? ' lesson_ids,' : ''} items ( id, name,${sc.nameEn ? ' name_en,' : ''} photo_url ) )`;
 
 const needs = async (res, key) => {
   const sc = await schema();
@@ -103,7 +103,15 @@ const needs = async (res, key) => {
   return sc;
 };
 
-const shapeRequest = (r, { price, contact }) => ({
+/** id → lesson, for every lesson picked on the given requests (one query, none when nobody picked a lesson). */
+const lessonMapFor = async (rows) => {
+  const ids = [...new Set((rows || []).flatMap((r) => (r.request_items || []).flatMap((ri) => ri.lesson_ids || [])))];
+  if (!ids.length) return {};
+  const found = must(await supabase.from('item_lessons').select('id, title, number, testament').in('id', ids));
+  return Object.fromEntries((found || []).map((l) => [l.id, l]));
+};
+
+const shapeRequest = (r, { price, contact, lessons = {} }) => ({
   id: r.id,
   start: r.start_time,
   end: r.end_time,
@@ -118,6 +126,7 @@ const shapeRequest = (r, { price, contact }) => ({
     name_en: ri.items ? ri.items.name_en || toEn(ri.items.name) : null,
     image: photoUrl(ri.items?.photo_url),
     quantity: ri.quantity_requested,
+    ...((ri.lesson_ids || []).length ? { lessons: ri.lesson_ids.map((id) => lessons[id]).filter(Boolean) } : {}),
   })),
   user: r.requester ? {
     id: r.requester.id,
@@ -249,6 +258,7 @@ router.get('/items/:id/history', auth, requireCoordOrManager, ah(async (req, res
     ? must(await supabase.from('requests').select(cols).in('id', ids).not('status', 'in', '(cancelled,rejected)')
       .order('start_time', { ascending: false }))
     : [];
+  const lessons = await lessonMapFor(requests);
   const withTitle = (await schema()).title;
   const reports = must(await supabase
     .from('item_condition_reports')
@@ -257,7 +267,7 @@ router.get('/items/:id/history', auth, requireCoordOrManager, ah(async (req, res
     .order('reported_at', { ascending: false }));
   res.json({
     requests: (requests || []).map((r) => {
-      const s = shapeRequest(r, { price: true, contact: isManager(me) });
+      const s = shapeRequest(r, { price: true, contact: isManager(me), lessons });
       const mine = s.items.find((x) => x.id === req.params.id);
       return { ...s, quantity: mine ? mine.quantity : 0 };
     }),
@@ -271,7 +281,8 @@ router.get('/my-requests', auth, ah(async (req, res) => {
   const cols = requestSelect(await schema());
   const rows = must(await supabase.from('requests').select(cols).eq('requester_id', req.user.id)
     .order('start_time', { ascending: false }).limit(500));
-  res.json({ requests: (rows || []).map((r) => shapeRequest(r, { price: canSeePrice(me), contact: false })) });
+  const lessons = await lessonMapFor(rows);
+  res.json({ requests: (rows || []).map((r) => shapeRequest(r, { price: canSeePrice(me), contact: false, lessons })) });
 }));
 
 router.get('/requests/:id/view', auth, ah(async (req, res) => {
@@ -279,7 +290,7 @@ router.get('/requests/:id/view', auth, ah(async (req, res) => {
   const cols = requestSelect(await schema());
   const r = must(await supabase.from('requests').select(cols).eq('id', req.params.id).maybeSingle());
   if (!r || (!isManager(me) && r.requester_id !== req.user.id)) return fail(res, 404, 'Request not found');
-  res.json({ request: shapeRequest(r, { price: canSeePrice(me), contact: isManager(me) }) });
+  res.json({ request: shapeRequest(r, { price: canSeePrice(me), contact: isManager(me), lessons: await lessonMapFor(r ? [r] : []) }) });
 }));
 
 // Coordinator: everything billed to their ministry (grade group).
@@ -292,13 +303,14 @@ router.get('/ledger', auth, ah(async (req, res) => {
   const cols = requestSelect(await schema());
   const rows = must(await supabase.from('requests').select(cols).in('status', BILLABLE)
     .order('start_time', { ascending: false }).limit(2000));
+  const mineRows = (rows || []).filter((r) => accountOf(accounts, effectiveGradegroup(r)) === account);
+  const lessons = await lessonMapFor(mineRows);
   res.json({
     account,
     payments: await loadPayments(account),
     balance: await (async () => { const b = (await accountBooks()).get(account); return b ? { rentals: round2(b.rentals), paid: round2(b.paid), due: b.due } : { rentals: 0, paid: 0, due: 0 }; })(),
     groups: [...new Set([account, ...[...accounts].filter(([, a]) => a === account).map(([g]) => g)])],
-    requests: (rows || []).filter((r) => accountOf(accounts, effectiveGradegroup(r)) === account)
-      .map((r) => shapeRequest(r, { price: true, contact: false })),
+    requests: mineRows.map((r) => shapeRequest(r, { price: true, contact: false, lessons })),
   });
 }));
 
@@ -390,7 +402,8 @@ admin.get('/requests', ah(async (req, res) => {
   const cols = requestSelect(await schema());
   const rows = must(await supabase.from('requests').select(cols).in('status', statuses)
     .order('start_time', { ascending: !done }).limit(500));
-  res.json({ requests: (rows || []).map((r) => shapeRequest(r, { price: true, contact: true })) });
+  const lessons = await lessonMapFor(rows);
+  res.json({ requests: (rows || []).map((r) => shapeRequest(r, { price: true, contact: true, lessons })) });
 }));
 
 // One compressed photo per call (keeps every body small). Returns its storage path.

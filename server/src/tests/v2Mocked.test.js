@@ -79,6 +79,18 @@ describe('v2 catalogue', () => {
   });
 });
 
+describe('v2 request lessons', () => {
+  it('shows the picked lessons on each request line', () => {
+    const r = { id: 'r', start_time: 's', end_time: 'e', status: 'approved', request_items: [
+      { id: 'x', quantity_requested: 1, lesson_ids: ['l1', 'gone'], items: { id: 'a', name: 'اللوحة الوبرية' } },
+      { id: 'y', quantity_requested: 2, items: { id: 'b', name: 'سماعة' } },
+    ] };
+    const out = _test.shapeRequest(r, { price: false, contact: false, lessons: { l1: { id: 'l1', title: 'عرس قانا الجليل', number: '7', testament: 'new' } } });
+    expect(out.items[0].lessons).toEqual([{ id: 'l1', title: 'عرس قانا الجليل', number: '7', testament: 'new' }]);
+    expect(out.items[1]).not.toHaveProperty('lessons');
+  });
+});
+
 describe('v2 admin items', () => {
   // The Excel / form duplicate check treats near-identical Arabic spellings as the same item.
   it('refuses a duplicate name spelled slightly differently', async () => {
