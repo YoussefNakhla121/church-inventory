@@ -1,4 +1,4 @@
-import { Calendar as CalIcon, Clock, MessageSquare, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Calendar as CalIcon, Clock, MessageSquare, ChevronLeft, ChevronRight, BookOpen } from 'lucide-react';
 import { LANG, T } from '../lib/i18n.js';
 import { fmtDate, fmtTime, fmtDur, durMin, sameDay, money, itemName, minName, reqUser } from '../lib/format.js';
 import { PLACEHOLDER } from '../lib/placeholder.js';
@@ -16,6 +16,9 @@ export default function OrderCard({ o, showPrice, onOpen, children }) {
               <img src={it.image || PLACEHOLDER} alt="" className="w-10 aspect-[4/3] object-cover rounded-lg" />
               <b className="text-[15px]">{itemName(it)}</b><span className="text-muted">× {it.quantity}</span>
             </span>)}</div>
+          {o.items.filter((it) => it.lessons?.length).map((it, k) =>
+            <p key={k} className="text-[15px] mb-1 flex flex-wrap items-center gap-x-1.5"><BookOpen size={16} className="text-brand" /><b>{itemName(it)}:</b>
+              <bdi>{it.lessons.map((l) => l.title).join('، ')}</bdi></p>)}
           <p className="text-[15px] text-muted"><bdi>{reqUser(o)}</bdi> · <bdi>{minName(o.ministry)}</bdi>{o.user?.phone && <> · <span dir="ltr" className="inline-block">{o.user.phone}</span></>}</p>
         </div>
         <Status o={o} showPay={showPrice} />

@@ -45,6 +45,38 @@ describe('mocked requests API', () => {
     expect(requests.update).toHaveBeenCalledWith({ total_price: 60 });
   });
 
+  // The lesson picked for the felt board / lantern is saved on that request line.
+  it('saves the lessons picked for an item', async () => {
+    const rpc = vi.spyOn(supabase, 'rpc').mockResolvedValue({ data: { success: true, request_id: 'r1' }, error: null });
+    const lines = fakeQuery({ data: [], error: null });
+    mockTables(supabase, {
+      item_lessons: fakeQuery({ data: [{ id: 'l1', item_id: 'i1' }, { id: 'l2', item_id: 'i1' }], error: null }),
+      items: fakeQuery({ data: [{ id: 'i1', price: 10 }], error: null }),
+      requests: fakeQuery({ data: null, error: null }),
+      users: fakeQuery({ data: { id: 'user-1', full_name: 'T', gmail: 't@x.com', phone: '1', gradegroup: 'G' }, error: null }),
+      request_items: lines,
+    });
+    const body = { ...requestBody, items: [{ item_id: 'i1', quantity_requested: 1, lesson_ids: ['l1', 'l2'] }] };
+    const response = await request(app).post('/api/requests').set(authHeader()).send(body);
+    expect(response.status).toBe(201);
+    // the database function only gets item and quantity
+    expect(rpc).toHaveBeenCalledWith('create_request', expect.objectContaining({ p_items: [{ item_id: 'i1', quantity_requested: 1 }] }));
+    expect(lines.update).toHaveBeenCalledWith({ lesson_ids: ['l1', 'l2'] });
+  });
+
+  // A lesson of another item can not be attached.
+  it('refuses a lesson that belongs to a different item', async () => {
+    const rpc = vi.spyOn(supabase, 'rpc');
+    mockTables(supabase, {
+      item_lessons: fakeQuery({ data: [{ id: 'l9', item_id: 'other-item' }], error: null }),
+      users: fakeQuery({ data: { id: 'user-1', gradegroup: 'G' }, error: null }),
+    });
+    const body = { ...requestBody, items: [{ item_id: 'i1', quantity_requested: 1, lesson_ids: ['l9'] }] };
+    const response = await request(app).post('/api/requests').set(authHeader()).send(body);
+    expect(response.status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   // A servant can bill an order only to a ministry they serve in.
   it('lets a servant pick one of their ministries for an order', async () => {
     const rpc = vi.spyOn(supabase, 'rpc').mockResolvedValue({ data: { success: true, request_id: 'r1' }, error: null });
