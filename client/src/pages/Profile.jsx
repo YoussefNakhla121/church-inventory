@@ -43,7 +43,7 @@ export default function Profile({ user, gradegroups, say, onSaved, onLogout }) {
               {[...new Set([...(gradegroups || []), ...f.groups])].map((g) => <option key={g} value={g}>{groupLabel(g)}</option>)}</select>
           </Field>
           : <div className="mb-4"><span className="block font-bold mb-1">{T('الخدمة', 'Ministry')}</span>
-            <span className="block text-[14px] text-muted mb-2">{T('لو بتخدم في أكتر من خدمة اختار كلهم. أول واحدة بتتضاف هي الأساسية.', 'Pick every ministry you serve in. The first one is the main one.')}</span>
+            <span className="block text-[14px] text-muted mb-2">{T('اختار الخدمة (أو الخدمات) اللي بتخدم فيها بس. أول واحدة بتتضاف هي الأساسية، وفي الطلب هتظهرلك الخدمات دي بس.', 'Pick only the ministries you serve in. The first one is the main one, and orders only offer these.')}</span>
             <div className="grid grid-cols-2 gap-2">{[...new Set([...pickableGroups(gradegroups, f.groups), ...f.groups])].map((g) =>
               <button type="button" key={g} onClick={() => toggle(g)} aria-pressed={f.groups.includes(g)} className={pick + 'justify-start text-start ' + (f.groups.includes(g) ? 'border-brand bg-brand-50 text-brand' : 'border-line')}>{f.groups.includes(g) && <Check size={18} className="shrink-0" />}{groupLabel(g)}</button>)}</div>
           </div>}

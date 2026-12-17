@@ -61,7 +61,7 @@ export default function AuthModal({ gradegroups, onClose, onDone, startTab = 'lo
           <input className={inputCls} type="email" inputMode="email" dir="ltr" autoComplete="email" value={f.email} onChange={set('email')} placeholder="name@gmail.com" />
         </Field>}
         {tab === 'reg' && <div className="mb-4"><span className="block font-bold mb-1">{T('الخدمة', 'Ministry')}</span>
-          <span className="block text-[14px] text-muted mb-2">{T('لو بتخدم في أكتر من خدمة اختار كلهم، وفي كل طلب هتختار الطلب ده لأنهي خدمة.', 'If you serve in more than one ministry, pick them all; you choose which one each request is for.')}</span>
+          <span className="block text-[14px] text-muted mb-2">{T('اختار الخدمة (أو الخدمات) اللي بتخدم فيها بس. وفي الطلب هتظهرلك الخدمات دي بس.', 'Pick only the ministry (or ministries) you serve in. When you order, only those are offered.')}</span>
           {gradegroups?.length ? <div className="grid grid-cols-2 gap-2">{pickableGroups(gradegroups).map((g) =>
             <button type="button" key={g} onClick={() => toggle(g)} aria-pressed={f.groups.includes(g)} className={pick + (f.groups.includes(g) ? 'border-brand bg-brand-50 text-brand' : 'border-line')}>{f.groups.includes(g) && <Check size={18} className="shrink-0" />}{groupLabel(g)}</button>)}</div>
             : <p className="text-muted">{T('جاري تحميل الخدمات…', 'Loading ministries…')}</p>}
