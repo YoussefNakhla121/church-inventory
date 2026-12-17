@@ -21,7 +21,8 @@ const allowedOrigins = [
     try { return new URL(u).origin; } catch { return u; }
   }),
   'http://localhost:5173',
-  'http://localhost:4173'
+  'http://localhost:4173',
+  'https://church-inventory-git-some-ui-changes-st-mark.vercel.app/'
 ];
 let originPattern = null;
 try {
