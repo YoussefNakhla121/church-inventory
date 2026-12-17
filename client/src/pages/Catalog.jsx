@@ -7,6 +7,7 @@ import ItemCard from '../components/ItemCard.jsx';
 import { lessonText } from '../components/LessonsModal.jsx';
 import Calendar from '../components/Calendar.jsx';
 import { Spinner, Btn, inputCls } from '../components/ui.jsx';
+import { useMobile } from '../lib/useMobile.js';
 
 const TIMES = []; for (let m = TIME_MIN; m <= TIME_MAX; m += TIME_STEP) TIMES.push(m);
 
@@ -20,7 +21,7 @@ function WindowPicker({ win, onApply, onClear }) {
         <CalendarClock size={18} />{fmtDate(win.start)} · {fmtTime(win.start)} – {fmtTime(win.end)}
         <button type="button" onClick={onClear} aria-label={T('رجوع للمتاح دلوقتي', 'Back to now')} className="w-8 h-8 rounded-lg hover:bg-white grid place-items-center"><X size={18} /></button>
       </span> : null}
-      <button type="button" onClick={() => setOpen(true)} className="min-h-[44px] rounded-xl px-3 font-bold bg-white border-2 border-line hover:bg-sand inline-flex items-center gap-2">
+      <button type="button" onClick={() => setOpen(true)} className="min-h-[40px] md:min-h-[44px] rounded-xl px-3 font-bold bg-white border-2 border-line hover:bg-sand inline-flex items-center gap-2 text-[15px] md:text-[17px]">
         <CalendarClock size={19} />{win ? T('غيّر الوقت', 'Change time') : T('متاح في وقت معيّن؟', 'Free at a certain time?')}</button>
     </div>
   );
@@ -62,30 +63,39 @@ export default function Catalog({ items, categories, role, cart, win, onWindow, 
     return out;
   }, [items, q, cat, onlyAvail]);
   const shown = found;
+  const mobile = useMobile();
+  const pick = (c) => { setCat(c); setLimit(48); };
+  const chip = (on) => `shrink-0 min-h-[40px] rounded-full px-4 text-[15px] font-bold border-2 ${on ? 'bg-brand text-white border-brand' : 'bg-white border-line text-ink'}`;
   return (
-    <section className="max-w-[1240px] mx-auto px-4 py-5">
-      <div className="flex flex-col sm:flex-row gap-3 mb-3">
-        <div className="relative flex-1">
-          <Search className="absolute top-1/2 -translate-y-1/2 start-4 text-muted" />
-          <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setLimit(48); }} placeholder={T('دوّر بالاسم أو الوصف أو اسم درس…', 'Search by name, description or lesson…')} aria-label={T('بحث', 'Search')}
-            className="w-full rounded-xl bg-white border border-line ps-12 pe-4 min-h-[52px] outline-none focus:border-brand" />
+    <section className="max-w-[1240px] mx-auto px-4 pb-5 md:py-5">
+      <div className="pt-2.5 pb-2 md:p-0 md:mb-3">
+        <div className="flex flex-col sm:flex-row gap-2 md:gap-3">
+          <div className="relative flex-1">
+            <Search className="absolute top-1/2 -translate-y-1/2 start-3.5 md:start-4 w-5 h-5 md:w-6 md:h-6 text-muted" />
+            <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setLimit(48); }} placeholder={T('دوّر بالاسم أو الوصف أو اسم درس…', 'Search by name, description or lesson…')} aria-label={T('بحث', 'Search')}
+              className="w-full rounded-xl bg-white border border-line ps-11 md:ps-12 pe-4 min-h-[46px] md:min-h-[52px] outline-none focus:border-brand" />
+          </div>
+          {!mobile && <select value={cat} onChange={(e) => pick(e.target.value)} aria-label={T('التصنيف', 'Category')} className="rounded-xl bg-white border border-line px-4 min-h-[52px] sm:w-72 outline-none focus:border-brand">
+            <option value="all">{T('كل التصنيفات', 'All categories')}</option>
+            {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>}
         </div>
-        <select value={cat} onChange={(e) => { setCat(e.target.value); setLimit(48); }} aria-label={T('التصنيف', 'Category')} className="rounded-xl bg-white border border-line px-4 min-h-[52px] sm:w-72 outline-none focus:border-brand">
-          <option value="all">{T('كل التصنيفات', 'All categories')}</option>
-          {categories.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
+        {mobile && <div className="flex gap-2 overflow-x-auto noscroll -mx-4 px-4 mt-2" role="group" aria-label={T('التصنيف', 'Category')}>
+          <button type="button" onClick={() => pick('all')} aria-pressed={cat === 'all'} className={chip(cat === 'all')}>{T('الكل', 'All')}</button>
+          {categories.map((c) => <button type="button" key={c} onClick={() => pick(c)} aria-pressed={cat === c} className={chip(cat === c)}>{c}</button>)}
+        </div>}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 font-bold cursor-pointer min-h-[44px]">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-3 md:mb-5">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <label className="flex items-center gap-2 font-bold cursor-pointer min-h-[40px] md:min-h-[44px] text-[15px] md:text-[17px]">
             <input type="checkbox" checked={onlyAvail} onChange={() => setOnlyAvail(!onlyAvail)} className="w-5 h-5 accent-[#C0602E]" />{win ? T('المتاح في الوقت ده بس', 'Free at that time only') : T('المتاح بس', 'Available only')}
           </label>
           <WindowPicker win={win} onApply={onWindow} onClear={() => onWindow(null)} />
         </div>
-        {items && <span className="text-muted">{T(`${shown.length} أداة`, `${shown.length} items`)}</span>}
+        {items && <span className="text-muted text-[14px] md:text-[17px]">{T(`${shown.length} أداة`, `${shown.length} items`)}</span>}
       </div>
       {!items ? <Spinner /> : shown.length ? <>
-        <div className="grid gap-5 grid-cols-[repeat(auto-fill,minmax(min(100%,270px),1fr))]">
+        <div className="grid gap-2.5 md:gap-5 grid-cols-[repeat(auto-fill,minmax(min(100%,270px),1fr))]">
           {shown.slice(0, limit).map(({ it, hit }) => <ItemCard key={it.id} it={it} lessonHit={hit} query={q} role={role} inCart={inCart.has(it.id)} windowNow={!win}
             onOrder={onOrder} onEdit={onEdit} onDelete={onDelete} onRestore={onRestore} onHistory={onHistory} />)}
         </div>

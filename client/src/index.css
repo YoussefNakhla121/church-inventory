@@ -12,3 +12,10 @@ button, select, input, textarea { font: inherit; }
 .fade { animation: fade .18s ease-out; }
 @keyframes fade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+
+.noscroll { scrollbar-width: none; }
+.noscroll::-webkit-scrollbar { display: none; }
+@media (max-width: 767px) {
+  body { font-size: 16px; line-height: 1.5; }
+  html { -webkit-tap-highlight-color: transparent; }
+}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, LogOut } from 'lucide-react';
 import { T, L } from '../lib/i18n.js';
 import { api } from '../lib/api.js';
 import { TITLES } from '../lib/text.js';
@@ -7,7 +7,7 @@ import { ROLE_LBL, uiRole, groupLabel, pickableGroups, myGroups } from '../lib/f
 import { Btn, Field, ErrorText, inputCls } from '../components/ui.jsx';
 
 /** Edit your own name, title, email, phone and ministry (PUT /api/auth/profile). */
-export default function Profile({ user, gradegroups, say, onSaved }) {
+export default function Profile({ user, gradegroups, say, onSaved, onLogout }) {
   const [f, setF] = useState({ title: user.title ?? null, name: user.full_name || '', email: user.gmail || '', phone: user.phone || '', groups: myGroups(user) });
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -50,6 +50,7 @@ export default function Profile({ user, gradegroups, say, onSaved }) {
         <ErrorText>{err}</ErrorText>
         <Btn type="submit" icon={Check} disabled={busy} className="w-full text-lg">{busy ? T('جاري الحفظ…', 'Saving…') : T('حفظ', 'Save')}</Btn>
       </form>
+      {onLogout && <Btn kind="ghost" icon={LogOut} onClick={onLogout} className="md:hidden w-full mt-3 !text-bad">{T('خروج', 'Sign out')}</Btn>}
     </section>
   );
 }

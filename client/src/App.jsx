@@ -81,7 +81,22 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="bg-brand-800 text-white sticky top-0 z-40">
+      <header className="md:hidden bg-brand-800 text-white sticky top-0 z-40 pt-[env(safe-area-inset-top)]">
+        <div className="h-12 px-3 flex items-center gap-2.5">
+          <button onClick={() => setView('catalog')} className="flex items-center gap-2 text-start min-w-0 flex-1" aria-label={T('الصفحة الرئيسية', 'Home')}>
+            <img src="/logo.jpg" alt="" className="w-8 h-8 rounded-full bg-white shrink-0" />
+            <span className="text-[17px] font-extrabold leading-none truncate">{T('خدمة وسائل الإيضاح', 'Teaching Aids Ministry')}</span>
+          </button>
+          <button onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')} aria-label={lang === 'ar' ? 'English' : 'عربي'}
+            className="h-9 min-w-9 px-2 rounded-full border border-white/25 grid place-items-center text-[13px] font-extrabold hover:bg-white/10">{lang === 'ar' ? 'EN' : 'عربي'}</button>
+          {user
+            ? <button onClick={() => setView('profile')} aria-label={T('حسابي', 'My profile')} aria-current={current === 'profile' ? 'page' : undefined}
+              className={`w-9 h-9 rounded-full grid place-items-center ${current === 'profile' ? 'bg-white text-brand-800' : 'bg-brand'}`}><User size={18} /></button>
+            : <button onClick={() => setModal({ t: 'auth' })} className="h-9 rounded-full bg-brand px-3.5 font-bold text-[14px] flex items-center gap-1.5"><LogIn size={16} />{T('دخول', 'Sign in')}</button>}
+        </div>
+      </header>
+
+      <header className="hidden md:block bg-brand-800 text-white sticky top-0 z-40">
         <div className="max-w-[1240px] mx-auto px-4 py-2.5 flex flex-wrap items-center gap-x-5 gap-y-2">
           <button onClick={() => setView('catalog')} className="flex items-center gap-3 text-start">
             <img src="/logo.jpg" alt={T('شعار خدمة وسائل الإيضاح', 'Ministry logo')} className="w-12 h-12 rounded-full bg-white" />
@@ -109,23 +124,36 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1">
+      <main className={`flex-1 ${user ? (cart.length ? 'pb-36' : 'pb-20') : ''} md:pb-0`}>
         {!ready ? <Spinner />
           : current === 'admin' ? <Admin me={user} items={items} gradegroups={meta.gradegroups} schemaReady={meta.schema_ready} say={say} version={version} onOpen={openRequest}
             onImport={() => setModal({ t: 'import' })} onAdd={() => setModal({ t: 'form' })} onChanged={loadItems} {...handlers} />
           : current === 'ledger' ? <Ledger user={user} say={say} />
           : current === 'mine' ? <MyRequests user={user} say={say} onChanged={loadItems} onOpen={openRequest} version={version} />
-          : current === 'profile' ? <Profile user={user} gradegroups={meta.gradegroups} say={say} onSaved={setUser} />
+          : current === 'profile' ? <Profile user={user} gradegroups={meta.gradegroups} say={say} onSaved={setUser} onLogout={logout} />
           : <Catalog items={items} categories={meta.categories} role={role} cart={cart} win={win} onWindow={setWin} {...handlers} />}
       </main>
 
-      {user && cart.length > 0 && !modal && <div className="sticky bottom-0 z-30 px-4 pb-4 pointer-events-none">
-        <button onClick={() => setModal({ t: 'book' })} className="pointer-events-auto fade mx-auto max-w-[640px] w-full rounded-2xl bg-brand text-white shadow-2xl min-h-[60px] px-5 flex items-center gap-3 font-extrabold text-lg hover:bg-brand-700">
+      {user && cart.length > 0 && !modal && <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:sticky md:bottom-0 z-30 px-3 pb-2 md:px-4 md:pb-4 pointer-events-none">
+        <button onClick={() => setModal({ t: 'book' })} className="pointer-events-auto fade mx-auto max-w-[640px] w-full rounded-2xl bg-brand text-white shadow-2xl min-h-[52px] md:min-h-[60px] px-4 md:px-5 flex items-center gap-3 font-extrabold text-base md:text-lg hover:bg-brand-700">
           <ShoppingBag />{T(`طلبك: ${cart.length} أداة (${cartUnits} قطعة)`, `Your request: ${cart.length} items (${cartUnits} units)`)}<span className="ms-auto flex items-center gap-2">{T('كمّل الطلب', 'Continue')}<Arrow /></span>
         </button>
       </div>}
 
-      <footer className="bg-brand-800 text-white/80"><div className="max-w-[1240px] mx-auto px-4 py-4 text-[14px]">{T('كنيسة مار مرقس الرسول بالجيزة – خدمة وسائل الإيضاح', 'St. Mark the Apostle Church in Giza – Teaching Aids Ministry')}</div></footer>
+      {user && nav.length > 0 && <nav aria-label={T('التنقل', 'Navigation')} className="md:hidden fixed inset-x-0 bottom-0 z-40 bg-white border-t border-line pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_10px_rgba(43,24,16,.06)]">
+        <div className="flex h-14">
+          {[...nav, ['profile', T('حسابي', 'Me'), User]].map(([k, l, Ic]) => {
+            const on = current === k;
+            return <button key={k} onClick={() => setView(k)} aria-current={on ? 'page' : undefined}
+              className={`relative flex-1 flex flex-col items-center justify-center gap-0.5 ${on ? 'text-brand' : 'text-muted'}`}>
+              {on && <span aria-hidden="true" className="absolute top-0 inset-x-5 h-[3px] rounded-b-full bg-brand" />}
+              <Ic size={22} strokeWidth={on ? 2.6 : 2} /><span className="text-[11px] font-bold leading-none">{l}</span>
+            </button>;
+          })}
+        </div>
+      </nav>}
+
+      <footer className="hidden md:block bg-brand-800 text-white/80"><div className="max-w-[1240px] mx-auto px-4 py-4 text-[14px]">{T('كنيسة مار مرقس الرسول بالجيزة – خدمة وسائل الإيضاح', 'St. Mark the Apostle Church in Giza – Teaching Aids Ministry')}</div></footer>
 
       {modal?.t === 'auth' && <AuthModal gradegroups={meta.gradegroups} onClose={() => setModal(null)} onDone={(u, how) => {
         setUser(u); setReady(true); say(how === 'reg' ? T('تم إنشاء الحساب', 'Account created') : T(`أهلاً ${uName(u)}`, `Welcome ${uName(u)}`));
