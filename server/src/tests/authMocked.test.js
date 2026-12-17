@@ -91,6 +91,18 @@ describe('mocked authentication API', () => {
     expect(inserted.password_hash).toMatch(/^\$2/);
   });
 
+  // A servant who serves in two ministries registers with both; the first is the main one.
+  it('registers a servant in several ministries', async () => {
+    const insert = fakeQuery({ data: { id: 'u1', role: 'requester', gradegroup: 'حضانة' }, error: null });
+    mockTables(supabase, { users: [fakeQuery({ data: [], error: null }), fakeQuery({ data: null, error: null }), insert] });
+    const response = await request(app).post('/api/auth/register')
+      .send({ ...registerBody, gradegroup: 'حضانة', gradegroups: ['حضانة', 'كورال العائلة المقدسة', 'حضانة', ' '] });
+    expect(response.status).toBe(201);
+    const inserted = insert.insert.mock.calls[0][0];
+    expect(inserted.gradegroup).toBe('حضانة');
+    expect(inserted.gradegroups).toEqual(['حضانة', 'كورال العائلة المقدسة']);
+  });
+
   // Email is optional: registering with only a phone number works.
   it('registers without an email', async () => {
     const insert = fakeQuery({ data: { id: 'u1', role: 'requester' }, error: null });
@@ -166,7 +178,7 @@ describe('mocked authentication API', () => {
     mockTables(supabase, { users: [fakeQuery({ data: [{ id: 'user-1', phone: '01012345678' }], error: null }), update] });
     const response = await request(app).put('/api/auth/profile').set(authHeader()).send({ full_name: ' Ann ', gmail: '', phone: '01012345678', gradegroup: 'G' });
     expect(response.status).toBe(200);
-    expect(update.update).toHaveBeenCalledWith({ full_name: 'Ann', gmail: null, phone: '01012345678', gradegroup: 'G' });
+    expect(update.update).toHaveBeenCalledWith({ full_name: 'Ann', gmail: null, phone: '01012345678', gradegroup: 'G', gradegroups: ['G'] });
   });
 
   // This proves grade groups are trimmed and blank names are omitted.

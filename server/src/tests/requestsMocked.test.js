@@ -45,6 +45,30 @@ describe('mocked requests API', () => {
     expect(requests.update).toHaveBeenCalledWith({ total_price: 60 });
   });
 
+  // A servant can bill an order only to a ministry they serve in.
+  it('lets a servant pick one of their ministries for an order', async () => {
+    const rpc = vi.spyOn(supabase, 'rpc').mockResolvedValue({ data: { success: true, request_id: 'r1' }, error: null });
+    mockTables(supabase, {
+      items: fakeQuery({ data: [{ id: 'i1', price: 10 }], error: null }),
+      requests: fakeQuery({ data: null, error: null }),
+      users: fakeQuery({ data: { id: 'user-1', full_name: 'T', gmail: 't@x.com', phone: '1', gradegroup: 'حضانة', gradegroups: ['حضانة', 'خرجين'] }, error: null }),
+      request_items: fakeQuery({ data: [], error: null }),
+    });
+    const response = await request(app).post('/api/requests').set(authHeader()).send({ ...requestBody, gradegroup: 'خرجين' });
+    expect(response.status).toBe(201);
+    expect(rpc).toHaveBeenCalledWith('create_request', expect.objectContaining({ p_gradegroup: 'خرجين' }));
+  });
+
+  it('refuses an order billed to a ministry the servant is not in', async () => {
+    const rpc = vi.spyOn(supabase, 'rpc').mockResolvedValue({ data: { success: true, request_id: 'r1' }, error: null });
+    mockTables(supabase, {
+      users: fakeQuery({ data: { id: 'user-1', gradegroup: 'حضانة', gradegroups: ['حضانة'] }, error: null }),
+    });
+    const response = await request(app).post('/api/requests').set(authHeader()).send({ ...requestBody, gradegroup: 'شباب' });
+    expect(response.status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   // This proves conflicts are returned to clients as a 409 response.
   it('returns conflicts from request creation', async () => {
     vi.spyOn(supabase, 'rpc').mockResolvedValue({ data: { success: false, conflicts: [{ item_id: 'i1', item_name: 'Chair', requested: 3, available_in_window: 1 }] }, error: null });

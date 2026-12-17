@@ -69,6 +69,15 @@ const createRequest = async (req, res) => {
       }
     }
 
+    // ── A servant can only bill a ministry they serve in ───────────────────────
+    if (req.user.role !== 'manager' && gradegroup && String(gradegroup).trim()) {
+      const { data: me } = await supabase.from('users').select('*').eq('id', req.user.id).maybeSingle();
+      const mine = [me?.gradegroup, ...(Array.isArray(me?.gradegroups) ? me.gradegroups : [])].filter(Boolean);
+      if (!mine.includes(String(gradegroup).trim())) {
+        return res.status(400).json({ error: 'Invalid ministry for this account' });
+      }
+    }
+
     const start = new Date(start_time);
     const end = new Date(end_time);
 

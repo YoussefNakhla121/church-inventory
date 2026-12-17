@@ -78,6 +78,9 @@ const downloadStatement = async (account, say) => {
   catch (e) { say(e.message, 'warn'); }
 };
 
+/** The amount typed in the payment window: more than 0 and not more than what is due. */
+const amountOk = (s) => Number(s.amount) > 0 && Number(s.amount) <= s.b.due + 0.001;
+
 function Billing({ say, onPaid }) {
   const [rows, setRows] = useState(null), [settle, setSettle] = useState(null), [busy, setBusy] = useState(false);
   const load = () => api('/admin/billing').then((r) => setRows(r.billing)).catch((e) => say(e.message, 'warn'));
@@ -85,8 +88,10 @@ function Billing({ say, onPaid }) {
   const confirm = async () => {
     setBusy(true);
     try {
-      await api('/admin/billing/settle', { method: 'POST', body: { ministry: settle.b.ministry, paid_on: settle.date, note: settle.note } });
-      say(T(`اتسجل سداد ${money(settle.b.due)} من ${settle.b.ministry}`, `Recorded ${money(settle.b.due)} from ${settle.b.ministry}`));
+      const r = await api('/admin/billing/settle', { method: 'POST', body: { ministry: settle.b.ministry, amount: Number(settle.amount), paid_on: settle.date, note: settle.note } });
+      say(r.remaining > 0
+        ? T(`اتسجل سداد ${money(r.amount)} من ${settle.b.ministry} – فاضل ${money(r.remaining)}`, `Recorded ${money(r.amount)} from ${settle.b.ministry} – ${money(r.remaining)} left`)
+        : T(`اتسجل سداد ${money(r.amount)} من ${settle.b.ministry}`, `Recorded ${money(r.amount)} from ${settle.b.ministry}`));
       setSettle(null); load(); onPaid();
     } catch (e) { say(e.message, 'warn'); }
     setBusy(false);
@@ -97,24 +102,34 @@ function Billing({ say, onPaid }) {
       <div key={b.ministry} className="bg-white rounded-2xl border border-line p-4">
         <p className="font-extrabold text-lg">{b.ministry}</p>
         <p className="text-muted text-[15px] mb-2">{T('أمين الخدمة:', 'Coordinator:')} {b.coordinators.join('، ') || T('لم يُحدد', 'Not set')}</p>
+        <p className="text-[14px] text-muted">{T('المطلوب سداده', 'Still due')}</p>
         <p className="text-3xl font-extrabold text-amber-700 mb-1">{money(b.due)}</p>
-        <p className="text-sm text-muted mb-3">{b.count} {T('طلب غير مسدد', 'unpaid')}</p>
+        <p className="text-sm text-muted mb-3">{b.paid > 0 ? T(`مدفوع ${money(b.paid)} من ${money(b.rentals)} · `, `Paid ${money(b.paid)} of ${money(b.rentals)} · `) : ''}{b.count} {T('طلب غير مسدد', 'unpaid')}</p>
         <div className="grid gap-2">
-          <Btn kind="ok" icon={Check} onClick={() => setSettle({ b, date: ymd(new Date()), note: '' })}>{T('تم السداد', 'Mark as paid')}</Btn>
+          <Btn kind="ok" icon={Check} onClick={() => setSettle({ b, date: ymd(new Date()), note: '', amount: String(b.due) })}>{T('تم السداد', 'Mark as paid')}</Btn>
           <Btn kind="ghost" icon={FileXls} onClick={() => downloadStatement(b.ministry, say)}>{T('كشف الحساب Excel', 'Statement (Excel)')}</Btn>
         </div>
       </div>)}</div> : <p className="text-muted">{T('كل الحسابات مسددة.', 'All accounts settled.')}</p>}
     {settle && <Modal title={T('تسجيل سداد', 'Record a payment')} onClose={() => setSettle(null)}>
       <div className="rounded-2xl bg-sand border border-line p-4 mb-4">
         <p className="font-extrabold text-lg">{settle.b.ministry}</p>
-        <p className="text-3xl font-extrabold text-ok">{money(settle.b.due)}</p>
-        <p className="text-muted text-[15px]">{T(`${settle.b.count} طلب هيتعلّموا «تم السداد»`, `${settle.b.count} requests will be marked paid`)}</p>
+        <p className="text-[14px] text-muted">{T('المطلوب سداده', 'Still due')}</p>
+        <p className="text-3xl font-extrabold text-amber-700">{money(settle.b.due)}</p>
       </div>
+      <Field label={T('المبلغ اللي اتدفع (ج.م)', 'Amount paid (EGP)')}>
+        <input type="number" min="0" step="any" inputMode="decimal" className={inputCls} value={settle.amount} onChange={(e) => setSettle({ ...settle, amount: e.target.value })} />
+        <div className="flex flex-wrap items-center gap-2 mt-2">
+          <button type="button" onClick={() => setSettle({ ...settle, amount: String(settle.b.due) })} className="min-h-[40px] rounded-xl px-3 font-bold bg-sand border border-line">{T('المبلغ كله', 'Everything')}</button>
+          <span className={`font-bold ${amountOk(settle) ? 'text-muted' : 'text-bad'}`}>
+            {amountOk(settle) ? (Number(settle.amount) < settle.b.due ? T(`هيفضل ${money(settle.b.due - Number(settle.amount))}`, `${money(settle.b.due - Number(settle.amount))} will remain`) : T('هيتسدد بالكامل', 'Settled in full'))
+              : T(`المبلغ لازم يكون من 1 لحد ${money(settle.b.due)}`, `Amount must be between 1 and ${money(settle.b.due)}`)}</span>
+        </div>
+      </Field>
       <Field label={T('تاريخ السداد', 'Payment date')}><input type="date" className={inputCls} value={settle.date} max={ymd(new Date())} onChange={(e) => setSettle({ ...settle, date: e.target.value })} /></Field>
       <Field label={T('ملاحظة (اختياري)', 'Note (optional)')}><input className={inputCls} value={settle.note} maxLength={300} onChange={(e) => setSettle({ ...settle, note: e.target.value })} placeholder={T('مثال: كاش مع أنكل مارك', 'e.g. cash from Mark')} /></Field>
-      <p className="text-[14px] text-muted mb-3">{T('هتلاقي السداد ده في تاب «المدفوعات»، وبيظهر في كشف حساب الخدمة.', 'It appears in the Payments tab and in the ministry statement.')}</p>
+      <p className="text-[14px] text-muted mb-3">{T('لو دفعوا أقل من المطلوب اكتب اللي دفعوه والباقي هيفضل مطلوب. السداد بيظهر في تاب «المدفوعات» وفي كشف حساب الخدمة.', 'If they paid less, enter what they paid; the rest stays due. The payment appears in the Payments tab and the statement.')}</p>
       <div className="grid grid-cols-2 gap-2">
-        <Btn kind="ok" icon={Check} disabled={busy || !settle.date} onClick={confirm}>{busy ? T('لحظة…', 'One moment…') : T('تأكيد السداد', 'Confirm payment')}</Btn>
+        <Btn kind="ok" icon={Check} disabled={busy || !settle.date || !amountOk(settle)} onClick={confirm}>{busy ? T('لحظة…', 'One moment…') : T('تأكيد السداد', 'Confirm payment')}</Btn>
         <Btn kind="soft" onClick={() => setSettle(null)}>{T('رجوع', 'Back')}</Btn>
       </div>
     </Modal>}
@@ -247,11 +262,13 @@ function UsersTable({ me, say, gradegroups }) {
             <td className="p-3 text-[14px]" dir="ltr"><span className="block font-bold">{u.phone}</span><span className="text-muted">{u.gmail || '—'}</span></td>
             <td className="p-3"><select className={sel} value={u.title ?? ''} onChange={(e) => patch(u, { title: e.target.value === '' ? null : +e.target.value })}><option value="">—</option>{TITLES.map((t, i) => <option key={i} value={i}>{L(t)}</option>)}</select></td>
             <td className="p-3"><select className={sel} value={u.gradegroup ?? ''} onChange={(e) => patch(u, { gradegroup: e.target.value || null })}><option value="">—</option>
-              {[...new Set([...gradegroups, ...(u.gradegroup ? [u.gradegroup] : [])])].map((g) => <option key={g} value={g}>{groupLabel(g)}</option>)}</select></td>
+              {[...new Set([...gradegroups, ...(u.gradegroup ? [u.gradegroup] : [])])].map((g) => <option key={g} value={g}>{groupLabel(g)}</option>)}</select>
+              {(u.gradegroups || []).filter((g) => g !== u.gradegroup).length > 0 && <span className="block text-[13px] text-muted mt-1">{T('وكمان:', 'Also:')} {(u.gradegroups || []).filter((g) => g !== u.gradegroup).join('، ')}</span>}</td>
             <td className="p-3"><select className={sel} value={uiRole(u)} disabled={u.id === me.id} onChange={(e) => patch(u, { role: e.target.value })}>{Object.keys(ROLE_LBL).map((r) => <option key={r} value={r}>{L(ROLE_LBL[r])}</option>)}</select></td>
-            <td className="p-3"><div className="flex gap-2 justify-end">
+            <td className="p-3"><div className="flex gap-2 justify-end items-center">
+              {u.role === 'manager' && <span className="text-[13px] text-muted font-bold whitespace-nowrap">{T('حساب محمي', 'Protected')}</span>}
               <Btn kind="ghost" icon={KeyRound} className="!min-h-[44px] whitespace-nowrap" onClick={() => setPw({ u, v: '' })}>{T('كلمة سر جديدة', 'New password')}</Btn>
-              {u.id !== me.id && <Btn kind="ghost" icon={UserX} className="!min-h-[44px] !text-bad whitespace-nowrap" onClick={() => setDel(u)} aria-label={T('حذف ', 'Remove ') + uName(u)}>{T('حذف', 'Remove')}</Btn>}
+              {u.id !== me.id && u.role !== 'manager' && <Btn kind="ghost" icon={UserX} className="!min-h-[44px] !text-bad whitespace-nowrap" onClick={() => setDel(u)} aria-label={T('حذف ', 'Remove ') + uName(u)}>{T('حذف', 'Remove')}</Btn>}
             </div></td>
           </tr>)}</tbody>
       </table>

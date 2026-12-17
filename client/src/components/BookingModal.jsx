@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Minus, Plus, Calendar as CalIcon, Clock, User, Receipt, Check, Trash2, ShoppingBag, AlertTriangle } from 'lucide-react';
 import { T } from '../lib/i18n.js';
 import { api } from '../lib/api.js';
-import { addDays, ymd, atTime, fmtDate, fmtTime, fmtDur, money, itemName, uName, minName, uiRole, durMin, groupLabel, pickableGroups } from '../lib/format.js';
+import { addDays, ymd, atTime, fmtDate, fmtTime, fmtDur, money, itemName, uName, minName, uiRole, durMin, groupLabel, pickableGroups, myGroups } from '../lib/format.js';
 import { estimatePrice } from '../lib/price.js';
 import { TIME_MIN, TIME_MAX, TIME_STEP, MAX_DAYS_AHEAD } from '../lib/text.js';
 import Calendar from './Calendar.jsx';
@@ -27,7 +27,7 @@ export default function BookingModal({ cart, setCart, items, user, gradegroups, 
   const first = useMemo(firstSlot, []);
   const [startDate, setStartDate] = useState(first.date), [from, setFrom] = useState(first.from);
   const [endDate, setEndDate] = useState(first.date), [to, setTo] = useState(Math.min(first.from + 120, TIME_MAX));
-  const [notes, setNotes] = useState(''), [group, setGroup] = useState(role === 'admin' ? '' : user.gradegroup || '');
+  const [notes, setNotes] = useState(''), [group, setGroup] = useState(role === 'admin' ? '' : myGroups(user)[0] || '');
   const [avail, setAvail] = useState({}), [checking, setChecking] = useState(false);
   const [done, setDone] = useState(null), [conflicts, setConflicts] = useState(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
 
@@ -35,6 +35,7 @@ export default function BookingModal({ cart, setCart, items, user, gradegroups, 
   const tooEarly = start <= new Date(), backwards = end <= start;
   const valid = !tooEarly && !backwards;
   const byId = useMemo(() => new Map((items || []).map((i) => [i.id, i])), [items]);
+  const mine = myGroups(user), pickGroup = role === 'admin' || mine.length > 1;
   const lines = cart.map((c) => ({ ...c, it: byId.get(c.id) })).filter((l) => l.it);
   const startIso = start.toISOString(), endIso = end.toISOString();
 
@@ -143,15 +144,16 @@ export default function BookingModal({ cart, setCart, items, user, gradegroups, 
               : <p className="col-span-2 text-muted text-[15px]">{T('المدة:', 'Duration:')} {fmtDur(durMin(start, end))}</p>}
           </div>
 
-          {role === 'admin' && <Field label={T('الطلب ده لأي خدمة؟', 'Which ministry is this for?')}>
+          {pickGroup && <Field label={T('الطلب ده لأي خدمة؟', 'Which ministry is this for?')}>
             <select className={inputCls} value={group} onChange={(e) => setGroup(e.target.value)}>
-              <option value="">{T('اختار الخدمة', 'Choose a ministry')}</option>
-              {pickableGroups(gradegroups).map((g) => <option key={g} value={g}>{groupLabel(g)}</option>)}
+              {role === 'admin' && <option value="">{T('اختار الخدمة', 'Choose a ministry')}</option>}
+              {(role === 'admin' ? pickableGroups(gradegroups) : mine).map((g) => <option key={g} value={g}>{groupLabel(g)}</option>)}
             </select>
+            {role !== 'admin' && <span className="block text-[14px] text-muted mt-1">{T('الطلب هيتحسب على حساب الخدمة اللي هتختارها.', 'The request is billed to the ministry you choose.')}</span>}
           </Field>}
 
           <div className="rounded-2xl bg-sand border border-line p-4 mb-4 text-[16px] space-y-1">
-            <p className="flex items-center gap-2"><User size={18} className="text-brand" /><b>{uName(user)}</b> — {minName(role === 'admin' ? group || null : user.gradegroup)}</p>
+            <p className="flex items-center gap-2"><User size={18} className="text-brand" /><b>{uName(user)}</b> — {minName(group || null)}</p>
             <p className="flex items-center gap-2"><CalIcon size={18} className="text-brand" />{fmtDate(start)} · {fmtTime(start)}</p>
             <p className="flex items-center gap-2"><Clock size={18} className="text-brand" />{T('الرجوع:', 'Return:')} {fmtDate(end)} · {fmtTime(end)}</p>
             {showPrice && lines.length > 0 && <p className="flex items-center gap-2 font-bold text-lg"><Receipt size={18} className="text-brand" />{T('الإجمالي التقريبي:', 'Estimated total:')} <span className="text-ok">{money(est.total)}</span></p>}

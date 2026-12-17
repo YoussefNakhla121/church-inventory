@@ -8,12 +8,13 @@ import { Btn, Status, Spinner, ErrorText, statusLabel } from '../components/ui.j
 
 /** Coordinator tab: everything the ministry (grade group) requested, what is due, Excel download. */
 export default function Ledger({ user, say }) {
-  const [all, setAll] = useState(null), [account, setAccount] = useState(null), [payments, setPayments] = useState([]), [err, setErr] = useState(''), [f, setF] = useState('all'), [busy, setBusy] = useState(false);
-  useEffect(() => { api('/ledger').then((r) => { setAll(r.requests); setAccount(r.account); setPayments(r.payments || []); }).catch((e) => setErr(e.message)); }, []);
+  const [all, setAll] = useState(null), [balance, setBalance] = useState(null), [account, setAccount] = useState(null), [payments, setPayments] = useState([]), [err, setErr] = useState(''), [f, setF] = useState('all'), [busy, setBusy] = useState(false);
+  useEffect(() => { api('/ledger').then((r) => { setAll(r.requests); setAccount(r.account); setPayments(r.payments || []); setBalance(r.balance || null); }).catch((e) => setErr(e.message)); }, []);
   if (err) return <section className="max-w-[1240px] mx-auto px-4 py-6"><ErrorText>{err}</ErrorText></section>;
   if (!all) return <Spinner />;
   const list = all.filter((o) => f === 'all' || (f === 'due' ? !o.paid : o.paid));
-  const due = all.filter((o) => !o.paid).reduce((s, o) => s + o.fee, 0), paid = all.filter((o) => o.paid).reduce((s, o) => s + o.fee, 0);
+  // due = rentals − payments (a ministry may pay less than it owes)
+  const due = balance ? balance.due : all.filter((o) => !o.paid).reduce((s, o) => s + o.fee, 0), paid = balance ? balance.paid : all.filter((o) => o.paid).reduce((s, o) => s + o.fee, 0);
   const total = list.reduce((s, o) => s + o.fee, 0);
   const head = [T('التاريخ', 'Date'), T('الخادم', 'Servant'), T('الفصل', 'Class'), T('الأدوات', 'Items'), T('القطع', 'Units'), T('من', 'From'), T('إلى', 'To'), T('المدة', 'Duration'), T('المبلغ (ج.م)', 'Amount (EGP)'), T('الحالة', 'Status'), T('السداد', 'Payment')];
   const rowOf = (o) => [fmtShort(o.start), reqUser(o), o.ministry || '', o.items.map((i) => `${itemName(i)} × ${i.quantity}`).join('، '), o.items.reduce((s, i) => s + i.quantity, 0),
@@ -42,7 +43,7 @@ export default function Ledger({ user, say }) {
         </div>
       </div>
       <div className="grid grid-cols-3 gap-3 mb-5">
-        {[[T('المستحق', 'Due'), money(due), 'text-amber-700'], [T('تم سداده', 'Paid'), money(paid), 'text-ok'], [T('عدد الطلبات', 'Requests'), all.length, 'text-ink']].map(([l, v, c]) =>
+        {[[T('المطلوب سداده', 'Due'), money(Math.max(0, due)), 'text-amber-700'], [T('تم سداده', 'Paid'), money(paid), 'text-ok'], [T('عدد الطلبات', 'Requests'), all.length, 'text-ink']].map(([l, v, c]) =>
           <div key={l} className="rounded-2xl bg-white border border-line p-3 sm:p-4"><p className="text-[14px] text-muted">{l}</p><p className={`text-xl sm:text-3xl font-extrabold ${c}`}>{v}</p></div>)}
       </div>
       <div className="flex gap-2 mb-4 overflow-x-auto">

@@ -16,8 +16,11 @@ export const minName = (g) => (g ? groupLabel(g) : L(TEAM));
 /** Grade groups people can pick themselves: a shared account (e.g. «ابتدائي يوم الجمعة») is set only by admins, for coordinators. */
 export const pickableGroups = (list, keep) => {
   const accounts = new Set(Object.values(ACCOUNTS));
-  return (list || []).filter((g) => !accounts.has(g) || g === keep);
+  const kept = new Set([].concat(keep || []));
+  return (list || []).filter((g) => !accounts.has(g) || kept.has(g));
 };
+/** Every ministry a person serves in; the first one is the main one. */
+export const myGroups = (u) => [...new Set([u?.gradegroup, ...(u?.gradegroups || [])].filter((g) => g && g !== 'N/A'))];
 export const uName = (u) => (u ? (u.title != null && TITLES[u.title] ? L(TITLES[u.title]) + ' ' : '') + (u.full_name || u.name || '') : '');
 /** Person on a request, with أنكل / ميس (or Uncle / Miss) in the current language. */
 export const reqUser = (o) => (o?.user ? uName({ title: o.user.title, full_name: o.user.name }) || o.user.label : '');

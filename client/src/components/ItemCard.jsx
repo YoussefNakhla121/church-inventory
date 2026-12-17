@@ -30,7 +30,7 @@ export default function ItemCard({ it, role, inCart, windowNow, onOrder, onEdit,
           {inactive
             ? <Btn kind="ok" icon={Undo2} onClick={() => onRestore(it)} className="w-full">{T('رجّعها للموقع', 'Restore item')}</Btn>
             : <Btn kind={inCart ? 'dark' : 'primary'} icon={inCart ? Check : locked && windowNow ? Lock : ShoppingBag} onClick={() => onOrder(it)} className="w-full text-lg">
-              {inCart ? T('في طلبك – افتح الطلب', 'In your request – open') : T('اطلب', 'Request')}</Btn>}
+              {inCart ? T('في طلبك ✓ – افتح الطلب', 'In your request ✓ – open') : T('أضف لطلبي', 'Add to my request')}</Btn>}
           {locked && windowNow && !inactive && !inCart && <p className="text-[13px] text-muted text-center">{T('ممكن تطلبها لوقت تاني', 'You can still request it for another time')}</p>}
           {showPrice && <Btn kind="ghost" icon={History} onClick={() => onHistory(it)}>{T('سجل الأداة', 'Item history')}</Btn>}
           {role === 'admin' && !inactive && <div className="grid grid-cols-2 gap-2">

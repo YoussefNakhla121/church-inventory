@@ -23,12 +23,21 @@ const usersWithPhone = async (phone, columns = '*') => {
   return { data: (data || []).filter((u) => u.is_active !== false && cleanPhone(u.phone) === cleanPhone(phone)), error: null };
 };
 
+/** The ministries a person serves in: the main one (gradegroup) first, then the others (gradegroups). */
+const groupsOf = (input) => {
+  const list = [input?.gradegroup, ...(Array.isArray(input?.gradegroups) ? input.gradegroups : [])]
+    .map((g) => String(g || '').trim()).filter(Boolean);
+  return [...new Set(list)].slice(0, 8);
+};
+
 /**
  * Validates and creates an account. Returns { status, body } (body.user on success).
  * extra: more columns to set (e.g. is_coordinator when an admin creates a coordinator).
  */
 const createAccount = async (input, role, extra = {}) => {
-  const { full_name, gmail, password, gradegroup, title } = input || {};
+  const { full_name, gmail, password, title } = input || {};
+  const groups = groupsOf(input);
+  const gradegroup = groups[0];
   const trimmedFullName = full_name?.trim();
   const normalizedGmail = gmail?.trim().toLowerCase() || null;
   const phone = cleanPhone(input?.phone);
@@ -57,6 +66,7 @@ const createAccount = async (input, role, extra = {}) => {
     .from('users')
     .insert({
       full_name: trimmedFullName, gmail: normalizedGmail, password_hash, phone, role, gradegroup,
+      ...((await schema()).userGroups ? { gradegroups: groups } : {}),
       ...(withTitle ? { title } : {}),
       ...extra,
     })
@@ -147,7 +157,9 @@ const login = async (req, res) => {
  */
 const updateProfile = async (req, res) => {
   try {
-    const { full_name, gradegroup, title } = req.body;
+    const { full_name, title } = req.body;
+    const groups = groupsOf(req.body);
+    const gradegroup = groups[0];
     const trimmedFullName = full_name?.trim();
     const gmail = req.body.gmail?.trim().toLowerCase() || null;
     const phone = cleanPhone(req.body.phone);
@@ -195,6 +207,7 @@ const updateProfile = async (req, res) => {
       .from('users')
       .update({
         full_name: trimmedFullName, gmail, phone, gradegroup,
+        ...((await schema()).userGroups ? { gradegroups: groups } : {}),
         ...(withTitle ? { title } : {}),
       })
       .eq('id', userId)

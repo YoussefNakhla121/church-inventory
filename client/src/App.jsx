@@ -49,7 +49,12 @@ export default function App() {
   useEffect(() => { if (ready) loadItems(); }, [ready, user?.id, role, win]);
 
   const logout = () => { setToken(null); setUser(null); setCart([]); setView('catalog'); say(T('خرجت من حسابك', 'Signed out')); };
-  const addToCart = (it) => { if (!cart.some((c) => c.id === it.id)) setCart([...cart, { id: it.id, qty: 1 }]); setModal({ t: 'book' }); };
+  // «اطلب» only puts the item in the request (cart); the request is confirmed from the bar at the bottom.
+  const addToCart = (it) => {
+    if (cart.some((c) => c.id === it.id)) return setModal({ t: 'book' });
+    setCart([...cart, { id: it.id, qty: 1 }]);
+    say(T(`اتضافت «${itemName(it)}» لطلبك – كمّل من الشريط تحت أو ضيف حاجة تانية`, `“${itemName(it)}” added to your request`));
+  };
   const order = (it) => (user ? addToCart(it) : setModal({ t: 'auth', after: it }));
   const setActive = async (it, on) => {
     try { await api(`/items/${it.id}/${on ? 'reactivate' : 'deactivate'}`, { method: 'PATCH' }); setModal(null); say(on ? T('الأداة رجعت للموقع', 'Item restored') : T('تم حذف الأداة', 'Item deleted')); loadItems(); loadMeta(); }
@@ -125,7 +130,8 @@ export default function App() {
       {modal?.t === 'auth' && <AuthModal gradegroups={meta.gradegroups} onClose={() => setModal(null)} onDone={(u, how) => {
         setUser(u); setReady(true); say(how === 'reg' ? T('تم إنشاء الحساب', 'Account created') : T(`أهلاً ${uName(u)}`, `Welcome ${uName(u)}`));
         const after = modal.after;
-        if (after) { if (!cart.some((c) => c.id === after.id)) setCart([...cart, { id: after.id, qty: 1 }]); setModal({ t: 'book' }); } else setModal(null);
+        if (after && !cart.some((c) => c.id === after.id)) setCart([...cart, { id: after.id, qty: 1 }]);
+        setModal(null);
       }} />}
       {modal?.t === 'book' && user && <BookingModal cart={cart} setCart={setCart} items={items} user={user} gradegroups={meta.gradegroups}
         onClose={() => setModal(null)} onBooked={changed} onAddMore={() => { setModal(null); setView('catalog'); }}

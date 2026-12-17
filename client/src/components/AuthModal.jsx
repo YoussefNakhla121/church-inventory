@@ -13,7 +13,7 @@ const digits = (s) => String(s || '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦
 /** Sign in with mobile number + password; new accounts give their number, ministry and (optionally) email. */
 export default function AuthModal({ gradegroups, onClose, onDone, startTab = 'login' }) {
   const [tab, setTab] = useState(startTab);
-  const [f, setF] = useState({ title: null, name: '', phone: '', email: '', pw: '', group: '' });
+  const [f, setF] = useState({ title: null, name: '', phone: '', email: '', pw: '', groups: [] });
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
@@ -26,12 +26,12 @@ export default function AuthModal({ gradegroups, onClose, onDone, startTab = 'lo
       if (digits(phone).length < 10) return setErr(T('رقم الموبايل مش صحيح', 'Mobile number looks wrong'));
       if (email && !EMAIL.test(email)) return setErr(T('الإيميل مش مكتوب صح', 'Email address looks wrong'));
       if (f.pw.length < 6) return setErr(T('كلمة السر لازم تكون 6 حروف أو أكتر', 'Password must be at least 6 characters'));
-      if (!f.group) return setErr(T('اختار خدمتك من القائمة', 'Choose your ministry'));
+      if (!f.groups.length) return setErr(T('اختار خدمتك من القائمة', 'Choose your ministry'));
     } else if (!phone || !f.pw) return setErr(T('اكتب رقم الموبايل وكلمة السر', 'Enter your mobile number and password'));
     setBusy(true);
     try {
       const r = tab === 'reg'
-        ? await api('/auth/register', { method: 'POST', body: { title: f.title, full_name: f.name.trim(), phone, gmail: email || undefined, password: f.pw, gradegroup: f.group } })
+        ? await api('/auth/register', { method: 'POST', body: { title: f.title, full_name: f.name.trim(), phone, gmail: email || undefined, password: f.pw, gradegroup: f.groups[0], gradegroups: f.groups } })
         : await api('/auth/login', { method: 'POST', body: { phone, password: f.pw } });
       setToken(r.token);
       const me = await api('/auth/me');
@@ -39,6 +39,7 @@ export default function AuthModal({ gradegroups, onClose, onDone, startTab = 'lo
     } catch (e2) { setErr(e2.message); }
     setBusy(false);
   };
+  const toggle = (g) => setF({ ...f, groups: f.groups.includes(g) ? f.groups.filter((x) => x !== g) : [...f.groups, g] });
   const pick = 'min-h-[48px] rounded-xl border-2 px-3 text-[15px] font-bold text-start flex items-center gap-2 ';
   return (
     <Modal title={T('سجّل دخولك علشان تطلب', 'Sign in to request')} onClose={onClose}>
@@ -59,9 +60,10 @@ export default function AuthModal({ gradegroups, onClose, onDone, startTab = 'lo
         {tab === 'reg' && <Field label={<>{T('الإيميل', 'Email')} <span className="text-muted font-semibold text-[14px]">{T('(اختياري – علشان توصلك رسايل الطلبات)', '(optional – for request emails)')}</span></>}>
           <input className={inputCls} type="email" inputMode="email" dir="ltr" autoComplete="email" value={f.email} onChange={set('email')} placeholder="name@gmail.com" />
         </Field>}
-        {tab === 'reg' && <div className="mb-4"><span className="block font-bold mb-2">{T('الخدمة', 'Ministry')}</span>
+        {tab === 'reg' && <div className="mb-4"><span className="block font-bold mb-1">{T('الخدمة', 'Ministry')}</span>
+          <span className="block text-[14px] text-muted mb-2">{T('لو بتخدم في أكتر من خدمة اختار كلهم، وفي كل طلب هتختار الطلب ده لأنهي خدمة.', 'If you serve in more than one ministry, pick them all; you choose which one each request is for.')}</span>
           {gradegroups?.length ? <div className="grid grid-cols-2 gap-2">{pickableGroups(gradegroups).map((g) =>
-            <button type="button" key={g} onClick={() => setF({ ...f, group: g })} className={pick + (f.group === g ? 'border-brand bg-brand-50 text-brand' : 'border-line')}>{f.group === g && <Check size={18} className="shrink-0" />}{groupLabel(g)}</button>)}</div>
+            <button type="button" key={g} onClick={() => toggle(g)} aria-pressed={f.groups.includes(g)} className={pick + (f.groups.includes(g) ? 'border-brand bg-brand-50 text-brand' : 'border-line')}>{f.groups.includes(g) && <Check size={18} className="shrink-0" />}{groupLabel(g)}</button>)}</div>
             : <p className="text-muted">{T('جاري تحميل الخدمات…', 'Loading ministries…')}</p>}
         </div>}
         <ErrorText>{err}</ErrorText>
