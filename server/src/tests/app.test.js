@@ -60,6 +60,19 @@ describe('Express app', () => {
     expect(response.status).toBe(204);
   });
 
+  it('allows CORS preflight requests from the some-ui-changes preview', async () => {
+    const origin = 'https://church-inventory-git-some-ui-changes-st-mark.vercel.app';
+    const response = await request(app)
+      .options('/api/meta')
+      .set('Origin', origin)
+      .set('Access-Control-Request-Method', 'GET')
+      .set('Access-Control-Request-Headers', 'authorization');
+
+    expect(response.status).toBe(204);
+    expect(response.headers['access-control-allow-origin']).toBe(origin);
+    expect(response.headers['access-control-allow-credentials']).toBe('true');
+  });
+
   // This proves requests from command-line tools without an Origin header work.
   it('allows requests without an Origin header', async () => {
     const response = await request(app).get('/');

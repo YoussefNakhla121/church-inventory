@@ -22,8 +22,7 @@ const allowedOrigins = [
   }),
   'http://localhost:5173',
   'http://localhost:4173',
-  'https://church-inventory-git-some-ui-changes-st-mark.vercel.app/',
-  'https://church-inventory-nv6giwh8k-st-mark.vercel.app/'
+  'https://church-inventory-git-some-ui-changes-st-mark.vercel.app'
 ];
 let originPattern = null;
 try {
