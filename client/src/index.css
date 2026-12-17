@@ -19,3 +19,9 @@ button, select, input, textarea { font: inherit; }
   body { font-size: 16px; line-height: 1.5; }
   html { -webkit-tap-highlight-color: transparent; }
 }
+
+/* iOS Safari draws date inputs with their own width/alignment and overflows the sheet: make them behave like the other fields on phones */
+@media (max-width: 767px) {
+  input[type="date"] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; display: block; text-align: start; }
+  input[type="date"]::-webkit-date-and-time-value { text-align: start; }
+}
