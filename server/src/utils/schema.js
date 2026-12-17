@@ -15,6 +15,7 @@ const COLUMNS = {
   payments: ['ministry_payments', 'id'],
   unitPrice: ['request_items', 'unit_price'],
   userGroups: ['users', 'gradegroups'],
+  lessons: ['item_lessons', 'id'],
 };
 const FULL = Object.fromEntries(Object.keys(COLUMNS).map((k) => [k, true]));
 

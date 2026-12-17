@@ -74,7 +74,7 @@ const userLabel = (u) => (u ? `${u.title === 0 ? 'أنكل ' : u.title === 1 ? '
 
 const photoPaths = (i) => [i.photo_url, i.photo_url_2, ...(Array.isArray(i.more_photos) ? i.more_photos : [])].filter(Boolean);
 
-const shapeItem = (i, me, available) => ({
+const shapeItem = (i, me, available, lessons) => ({
   id: i.id,
   name_ar: i.name,
   name_en: i.name_en || toEn(i.name),
@@ -87,6 +87,7 @@ const shapeItem = (i, me, available) => ({
   images: photoPaths(i).map((p) => photoUrl(p)),
   ...(isManager(me) ? { image_paths: photoPaths(i) } : {}),
   ...(canSeePrice(me) ? { price: Number(i.price || 0) } : {}),
+  ...(lessons?.length ? { lessons } : {}),
 });
 
 /** Columns to read for a request; optional v2 columns only when the database has them. */
@@ -223,10 +224,18 @@ router.get('/catalog', optionalAuth, ah(async (req, res) => {
   const all = req.query.all === '1' && isManager(me);
   let q = supabase.from('items').select('*');
   if (!all) q = q.eq('is_active', true);
-  const [rows, reserved] = await Promise.all([q.then(must), reservedByItem(win.start.toISOString(), win.end.toISOString())]);
+  const sc = await schema();
+  const [rows, reserved, lessonRows] = await Promise.all([
+    q.then(must),
+    reservedByItem(win.start.toISOString(), win.end.toISOString()),
+    // lessons of items such as the felt board and the magic lantern
+    sc.lessons ? supabase.from('item_lessons').select('id, item_id, title, testament, number, reference, slides, missing').order('sort_order', { ascending: true }).then(must) : [],
+  ]);
+  const lessonsOf = {};
+  for (const l of lessonRows || []) (lessonsOf[l.item_id] ||= []).push({ id: l.id, title: l.title, testament: l.testament, number: l.number, reference: l.reference, slides: l.slides, missing: l.missing });
   res.json({
     window: { start: win.start.toISOString(), end: win.end.toISOString(), now: win.now },
-    items: sortCatalog(rows || []).map((i) => shapeItem(i, me, Math.max(0, i.total_quantity - (reserved[i.id] || 0)))),
+    items: sortCatalog(rows || []).map((i) => shapeItem(i, me, Math.max(0, i.total_quantity - (reserved[i.id] || 0)), lessonsOf[i.id])),
   });
 }));
 

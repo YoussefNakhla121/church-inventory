@@ -20,7 +20,7 @@ const items = [
 describe('v2 catalogue', () => {
   // Guests can browse (the new design), but never see prices.
   it('is public and hides prices from guests', async () => {
-    mockTables(supabase, { items: ok(items), request_items: ok([]) });
+    mockTables(supabase, { items: ok(items), request_items: ok([]), item_lessons: ok([]) });
     const res = await request(app).get('/api/catalog');
     expect(res.status).toBe(200);
     expect(res.body.items).toHaveLength(2);
@@ -33,14 +33,14 @@ describe('v2 catalogue', () => {
 
   // Requesters (servants) still never see prices.
   it('hides prices from servants', async () => {
-    mockTables(supabase, { users: ok({ id: 'user-1', role: 'requester', is_coordinator: false }), items: ok(items), request_items: ok([]) });
+    mockTables(supabase, { users: ok({ id: 'user-1', role: 'requester', is_coordinator: false }), items: ok(items), request_items: ok([]), item_lessons: ok([]) });
     const res = await request(app).get('/api/catalog').set(authHeader('requester'));
     expect(res.body.items[0]).not.toHaveProperty('price');
   });
 
   // Coordinators see prices even though their database role is still requester.
   it('shows prices to coordinators', async () => {
-    mockTables(supabase, { users: ok({ id: 'user-1', role: 'requester', is_coordinator: true }), items: ok(items), request_items: ok([]) });
+    mockTables(supabase, { users: ok({ id: 'user-1', role: 'requester', is_coordinator: true }), items: ok(items), request_items: ok([]), item_lessons: ok([]) });
     const res = await request(app).get('/api/catalog').set(authHeader('requester'));
     expect(res.body.items[0]).toHaveProperty('price', 150);
   });
@@ -48,13 +48,29 @@ describe('v2 catalogue', () => {
   // Availability uses overlapping approved/prepared requests in the chosen window (the original rule).
   it('subtracts reservations that overlap the chosen window', async () => {
     const reserved = ok([{ item_id: 'a', quantity_requested: 2 }, { item_id: 'b', quantity_requested: 5 }]);
-    mockTables(supabase, { items: ok(items), request_items: reserved });
+    mockTables(supabase, { items: ok(items), request_items: reserved, item_lessons: ok([]) });
     const res = await request(app).get('/api/catalog?start=2030-01-01T10:00:00Z&end=2030-01-01T12:00:00Z');
     expect(res.body.items.map((i) => i.available)).toEqual([1, 0]);
     expect(reserved.in).toHaveBeenCalledWith('requests.status', ['approved', 'prepared']);
     // 30-minute return buffer on both sides of the window
     expect(reserved.lt).toHaveBeenCalledWith('requests.start_time', '2030-01-01T12:30:00.000Z');
     expect(reserved.gt).toHaveBeenCalledWith('requests.end_time', '2030-01-01T09:30:00.000Z');
+  });
+
+  // Items such as the felt board carry a list of lessons, shown inside the item card.
+  it('attaches the lessons of an item, in order, and leaves other items without the key', async () => {
+    const lessons = [
+      { id: 'l1', item_id: 'a', title: 'الخليقة', testament: 'old', number: '1', reference: null, slides: '0-31', missing: null },
+      { id: 'l2', item_id: 'a', title: 'الطوفان', testament: 'old', number: '3', reference: null, slides: '45-60', missing: '50' },
+    ];
+    mockTables(supabase, { items: ok(items), request_items: ok([]), item_lessons: ok(lessons) });
+    const res = await request(app).get('/api/catalog');
+    expect(res.status).toBe(200);
+    const a = res.body.items.find((i) => i.id === 'a');
+    expect(a.lessons.map((l) => l.title)).toEqual(['الخليقة', 'الطوفان']);
+    expect(a.lessons[1]).toMatchObject({ slides: '45-60', missing: '50', testament: 'old' });
+    expect(a.lessons[0]).not.toHaveProperty('item_id');
+    expect(res.body.items.find((i) => i.id === 'b')).not.toHaveProperty('lessons');
   });
 
   it('rejects a backwards window', async () => {
