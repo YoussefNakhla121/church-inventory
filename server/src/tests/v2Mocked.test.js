@@ -110,7 +110,7 @@ describe('v2 users and billing', () => {
     mockTables(supabase, { users: q });
     const res = await request(app).patch('/api/admin/users/u2').set(authHeader('manager')).send({ role: 'coord', gradegroup: 'ابتدائي' });
     expect(res.status).toBe(200);
-    expect(q.update).toHaveBeenCalledWith({ role: 'requester', is_coordinator: true, gradegroup: 'ابتدائي' });
+    expect(q.update).toHaveBeenCalledWith({ role: 'requester', is_coordinator: true, gradegroup: 'ابتدائي', gradegroups: ['ابتدائي'] });
   });
 
   it('deletes a user with no history', async () => {
@@ -130,6 +130,16 @@ describe('v2 users and billing', () => {
     expect(res.status).toBe(200);
     expect(res.body.removed).toBe('deactivated');
     expect(upd.update).toHaveBeenCalledWith({ is_active: false, gmail: null });
+  });
+
+  // Admin accounts are protected: nobody can remove one (demote it first).
+  it('refuses to remove a manager account', async () => {
+    const del = fakeQuery({ data: null, error: null });
+    mockTables(supabase, { users: [ok({ id: 'u2', role: 'manager' }), del] });
+    const res = await request(app).delete('/api/admin/users/u2').set(authHeader('manager'));
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('PROTECTED');
+    expect(del.delete).not.toHaveBeenCalled();
   });
 
   // Admins create accounts with a role; a coordinator is a requester with the coordinator flag.
@@ -164,23 +174,37 @@ describe('v2 users and billing', () => {
     expect(res.status).toBe(400);
   });
 
-  // Unpaid totals per grade group; old requests without a grade group fall back to the requester's.
-  it('totals unpaid requests per grade group', async () => {
+  // What each account still owes (rentals − payments); old requests without a grade group fall back to the requester's.
+  const billRows = () => ok([
+    { id: 'r1', gradegroup: 'ابتدائي', total_price: 100, requester: { gradegroup: 'إعدادي' } },
+    { id: 'r2', gradegroup: null, total_price: 50, requester: { gradegroup: 'ابتدائي' } },
+    { id: 'r3', gradegroup: 'إعدادي', total_price: 20, requester: null },
+  ]);
+  it('totals what each grade group still owes', async () => {
     mockTables(supabase, {
-      requests: ok([
-        { id: 'r1', gradegroup: 'ابتدائي', total_price: 100, requester: { gradegroup: 'إعدادي' } },
-        { id: 'r2', gradegroup: null, total_price: 50, requester: { gradegroup: 'ابتدائي' } },
-        { id: 'r3', gradegroup: 'إعدادي', total_price: 20, requester: null },
-      ]),
+      requests: billRows(),
       users: ok([{ id: 'c1', full_name: 'مارك', title: 0, gradegroup: 'ابتدائي' }]),
       gradegroup: ok([]),
+      ministry_payments: ok([]),
     });
     const res = await request(app).get('/api/admin/billing').set(authHeader('manager'));
     expect(res.status).toBe(200);
     expect(res.body.billing).toEqual([
-      { ministry: 'ابتدائي', due: 150, count: 2, coordinators: ['أنكل مارك'] },
-      { ministry: 'إعدادي', due: 20, count: 1, coordinators: [] },
+      { ministry: 'ابتدائي', due: 150, count: 2, rentals: 150, paid: 0, coordinators: ['أنكل مارك'] },
+      { ministry: 'إعدادي', due: 20, count: 1, rentals: 20, paid: 0, coordinators: [] },
     ]);
+  });
+
+  // A part payment lowers what is due; it covers the oldest requests first.
+  it('subtracts part payments from what is due', async () => {
+    mockTables(supabase, {
+      requests: billRows(),
+      users: ok([]),
+      gradegroup: ok([]),
+      ministry_payments: ok([{ account: 'ابتدائي', amount: '120' }]),
+    });
+    const res = await request(app).get('/api/admin/billing').set(authHeader('manager'));
+    expect(res.body.billing[0]).toMatchObject({ ministry: 'ابتدائي', due: 30, count: 1, rentals: 150, paid: 120 });
   });
 });
 
@@ -224,6 +248,7 @@ describe('v2 ledger, history and me', () => {
     expect(res.body.account).toBe('ابتدائي يوم الجمعة');
     expect(res.body.requests.map((r) => r.id)).toEqual(['a', 'b']);
     expect(res.body.requests[0].ministry).toBe('اول وتاني');
+    expect(res.body.balance).toEqual({ rentals: 30, paid: 50, due: -20 });
     expect(res.body.payments).toEqual([expect.objectContaining({ amount: 50, paid_on: '2026-12-15', recorded_by_label: 'أنكل مينا' })]);
   });
 
@@ -232,9 +257,10 @@ describe('v2 ledger, history and me', () => {
       requests: ok([{ id: 'a', gradegroup: 'اول وتاني', total_price: 10 }, { id: 'b', gradegroup: 'تلاتة ورابعة', total_price: 15 }]),
       users: ok([{ id: 'c1', full_name: 'مينا', title: 0, gradegroup: 'ابتدائي يوم الجمعة' }]),
       gradegroup: ok([{ name: 'اول وتاني', account_name: 'ابتدائي يوم الجمعة' }, { name: 'تلاتة ورابعة', account_name: 'ابتدائي يوم الجمعة' }]),
+      ministry_payments: ok([]),
     });
     const res = await request(app).get('/api/admin/billing').set(authHeader('manager'));
-    expect(res.body.billing).toEqual([{ ministry: 'ابتدائي يوم الجمعة', due: 25, count: 2, coordinators: ['أنكل مينا'] }]);
+    expect(res.body.billing).toEqual([{ ministry: 'ابتدائي يوم الجمعة', due: 25, count: 2, rentals: 25, paid: 0, coordinators: ['أنكل مينا'] }]);
   });
 
   it('hides item history from servants', async () => {
@@ -268,40 +294,70 @@ describe('v2 ledger, history and me', () => {
 });
 
 describe('v2 payments and ministry statements', () => {
-  // «تم السداد» records one payment for everything unpaid in the account, then marks those requests paid.
-  it('records a payment when settling an account', async () => {
-    const pay = ok({ id: 'p1', account: 'ابتدائي يوم الجمعة', amount: 25, paid_on: '2026-12-14' });
-    const reqs = [
-      ok([{ id: 'a', gradegroup: 'اول وتاني', total_price: 10 }, { id: 'b', gradegroup: 'تلاتة ورابعة', total_price: 15 }, { id: 'c', gradegroup: 'شباب', total_price: 99 }]),
-      ok(null),
-    ];
+  const settleTables = (payments) => {
+    const rows = () => ok([{ id: 'a', gradegroup: 'اول وتاني', total_price: 10 }, { id: 'b', gradegroup: 'تلاتة ورابعة', total_price: 15 }, { id: 'c', gradegroup: 'شباب', total_price: 99 }]);
+    const pay = ok({ id: 'p1', account: 'ابتدائي يوم الجمعة' });
+    const upd = ok(null);
     mockTables(supabase, {
       gradegroup: ok([{ name: 'اول وتاني', account_name: 'ابتدائي يوم الجمعة' }, { name: 'تلاتة ورابعة', account_name: 'ابتدائي يوم الجمعة' }]),
-      requests: reqs,
-      ministry_payments: pay,
+      requests: [rows(), rows(), upd],
+      ministry_payments: [ok([]), pay, ok(payments)],
     });
+    return { pay, upd };
+  };
+
+  // «تم السداد» with no amount pays everything that is due, then marks the covered requests paid.
+  it('records a full payment when settling an account', async () => {
+    const { pay, upd } = settleTables([{ account: 'ابتدائي يوم الجمعة', amount: '25' }]);
     const res = await request(app).post('/api/admin/billing/settle').set(authHeader('manager'))
       .send({ ministry: 'ابتدائي يوم الجمعة', paid_on: '2026-12-14', note: 'كاش' });
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ settled: 2, amount: 25 });
+    expect(res.body).toMatchObject({ settled: 2, amount: 25, remaining: 0 });
     expect(pay.insert).toHaveBeenCalledWith(expect.objectContaining({ account: 'ابتدائي يوم الجمعة', amount: 25, paid_on: '2026-12-14', note: 'كاش', request_ids: ['a', 'b'], recorded_by: 'user-1' }));
-    expect(reqs[1].in).toHaveBeenCalledWith('id', ['a', 'b']);
+    expect(upd.update).toHaveBeenCalledWith(expect.objectContaining({ paid: true }));
+    expect(upd.in).toHaveBeenCalledWith('id', ['a', 'b']);
+  });
+
+  // A ministry may pay less than it owes: only what the money covers is marked paid.
+  it('records a part payment', async () => {
+    const { pay, upd } = settleTables([{ account: 'ابتدائي يوم الجمعة', amount: '12' }]);
+    const res = await request(app).post('/api/admin/billing/settle').set(authHeader('manager'))
+      .send({ ministry: 'ابتدائي يوم الجمعة', amount: 12 });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ settled: 1, amount: 12, remaining: 13 });
+    expect(pay.insert).toHaveBeenCalledWith(expect.objectContaining({ amount: 12, request_ids: ['a'] }));
+    expect(upd.in).toHaveBeenCalledWith('id', ['a']);
+  });
+
+  it('refuses an amount above what is due or not above zero', async () => {
+    for (const amount of [30, 0, -5, 'abc']) {
+      const { pay } = settleTables([]);
+      const res = await request(app).post('/api/admin/billing/settle').set(authHeader('manager')).send({ ministry: 'ابتدائي يوم الجمعة', amount });
+      expect(res.status).toBe(400);
+      expect(pay.insert).not.toHaveBeenCalled();
+      vi.restoreAllMocks();
+    }
   });
 
   it('refuses to settle an account with nothing due', async () => {
-    mockTables(supabase, { gradegroup: ok([]), requests: ok([]) });
+    mockTables(supabase, { gradegroup: ok([]), requests: ok([]), ministry_payments: ok([]) });
     const res = await request(app).post('/api/admin/billing/settle').set(authHeader('manager')).send({ ministry: 'شباب' });
     expect(res.status).toBe(400);
   });
 
-  it('undoes a payment and makes its requests unpaid again', async () => {
-    const reqs = ok(null);
-    const pays = [ok({ id: 'p1', request_ids: ['a', 'b'] }), ok(null)];
-    mockTables(supabase, { ministry_payments: pays, requests: reqs });
+  it('undoes a payment and makes its requests due again', async () => {
+    const upd = ok(null);
+    const pays = [ok({ id: 'p1', account: 'شباب' }), ok(null), ok([])];
+    mockTables(supabase, {
+      ministry_payments: pays,
+      gradegroup: ok([]),
+      requests: [ok([{ id: 'a', gradegroup: 'شباب', total_price: 10, paid: true }]), upd],
+    });
     const res = await request(app).delete('/api/admin/payments/p1').set(authHeader('manager'));
     expect(res.status).toBe(200);
-    expect(reqs.update).toHaveBeenCalledWith({ paid: false, paid_at: null });
     expect(pays[1].delete).toHaveBeenCalled();
+    expect(upd.update).toHaveBeenCalledWith({ paid: false, paid_at: null });
+    expect(upd.in).toHaveBeenCalledWith('id', ['a']);
   });
 
   const statementTables = () => ({

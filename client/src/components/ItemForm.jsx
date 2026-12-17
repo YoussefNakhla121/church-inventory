@@ -11,6 +11,10 @@ export default function ItemForm({ it, categories, onClose, onSaved }) {
     ? { name_ar: it.name_ar, name_en: it.name_en, category: it.category, total_quantity: it.total_quantity, price: it.price ?? 0, description: it.description,
         photos: (it.image_paths || []).map((p, k) => ({ path: p, url: it.images[k] })) }
     : { name_ar: '', name_en: '', category: '', total_quantity: 1, price: 0, description: '', photos: [] });
+  // the category is picked from the existing ones; «new category» opens a box to type it
+  const NEW = '__new__';
+  const known = [...new Set([...(categories || []), ...(it?.category ? [it.category] : [])])].sort((a, b) => a.localeCompare(b, 'ar'));
+  const [newCat, setNewCat] = useState(!it && !known.length);
   const [enEdit, setEnEdit] = useState(!!it && !!it.name_en_custom);
   const [err, setErr] = useState(''), [busy, setBusy] = useState(''), [saving, setSaving] = useState(false);
   const en = enEdit ? f.name_en : toEn(f.name_ar);
@@ -31,9 +35,10 @@ export default function ItemForm({ it, categories, onClose, onSaved }) {
   const save = async (e) => {
     e.preventDefault(); setErr('');
     if (!f.name_ar.trim()) return setErr(T('اكتب اسم الأداة', 'Enter the item name'));
+    if (newCat && !f.category.trim()) return setErr(T('اكتب اسم التصنيف الجديد', 'Enter the new category name'));
     if (!(Number(f.total_quantity) >= 1)) return setErr(T('الكمية لازم تكون 1 أو أكتر', 'Quantity must be 1 or more'));
     setSaving(true);
-    const body = { name_ar: f.name_ar, name_en: en, category: f.category, total_quantity: Number(f.total_quantity), price: Number(f.price || 0), description: f.description, images: f.photos.map((p) => p.path) };
+    const body = { name_ar: f.name_ar, name_en: en, category: f.category.trim(), total_quantity: Number(f.total_quantity), price: Number(f.price || 0), description: f.description, images: f.photos.map((p) => p.path) };
     try {
       await api(it ? `/admin/items/${it.id}` : '/admin/items', { method: it ? 'PATCH' : 'POST', body });
       onSaved(it ? T('تم حفظ التعديلات', 'Changes saved') : T('تمت إضافة الأداة', 'Item added'));
@@ -55,8 +60,13 @@ export default function ItemForm({ it, categories, onClose, onSaved }) {
             : <p dir="ltr" className="text-start text-[17px] font-semibold mt-1">{en || '—'}</p>}
         </div>
         <Field label={T('التصنيف', 'Category')}>
-          <input className={inputCls} list="cats" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} placeholder={T('اختار أو اكتب تصنيف جديد', 'Pick or type a new category')} />
-          <datalist id="cats">{categories.map((c) => <option key={c} value={c} />)}</datalist>
+          <select className={inputCls} value={newCat ? NEW : f.category}
+            onChange={(e) => { if (e.target.value === NEW) { setNewCat(true); setF({ ...f, category: '' }); } else { setNewCat(false); setF({ ...f, category: e.target.value }); } }}>
+            <option value="">{T('بدون تصنيف', 'No category')}</option>
+            {known.map((c) => <option key={c} value={c}>{c}</option>)}
+            <option value={NEW}>{T('＋ تصنيف جديد…', '+ New category…')}</option>
+          </select>
+          {newCat && <input className={inputCls + ' mt-2'} autoFocus value={f.category} maxLength={60} onChange={(e) => setF({ ...f, category: e.target.value })} placeholder={T('اسم التصنيف الجديد', 'New category name')} />}
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label={T('الكمية الكلية', 'Total quantity')}><input type="number" min="1" inputMode="numeric" className={inputCls} value={f.total_quantity} onChange={(e) => setF({ ...f, total_quantity: e.target.value })} /></Field>

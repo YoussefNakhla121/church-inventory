@@ -22,6 +22,7 @@ const { norm, toEn } = require('../utils/text');
 const { schema, MIGRATION_MESSAGE } = require('../utils/schema');
 const { statementWorkbook, paymentsWorkbook } = require('../utils/statement');
 const { billableHours } = require('../utils/pricing');
+const { sortCatalog } = require('../utils/catalogOrder');
 
 const router = express.Router();
 
@@ -60,8 +61,14 @@ const isManager = (u) => !!u && u.role === 'manager';
 
 const publicUser = (u) => u && ({
   id: u.id, full_name: u.full_name, gmail: u.gmail, phone: u.phone, role: u.role,
-  gradegroup: u.gradegroup, title: u.title ?? null, is_coordinator: u.is_coordinator === true, created_at: u.created_at,
+  gradegroup: u.gradegroup, gradegroups: ministriesOf(u), title: u.title ?? null, is_coordinator: u.is_coordinator === true, created_at: u.created_at,
 });
+
+/** Every ministry the person serves in (the first is the main one). */
+const ministriesOf = (u) => {
+  const list = [u?.gradegroup, ...(Array.isArray(u?.gradegroups) ? u.gradegroups : [])].filter((g) => g && g !== 'N/A');
+  return [...new Set(list)];
+};
 
 const userLabel = (u) => (u ? `${u.title === 0 ? 'أنكل ' : u.title === 1 ? 'ميس ' : ''}${u.full_name || ''}`.trim() : '');
 
@@ -214,12 +221,12 @@ router.get('/catalog', optionalAuth, ah(async (req, res) => {
   const win = parseWindow(req.query);
   if (!win) return fail(res, 400, 'Invalid time window');
   const all = req.query.all === '1' && isManager(me);
-  let q = supabase.from('items').select('*').order('category', { ascending: true }).order('name', { ascending: true });
+  let q = supabase.from('items').select('*');
   if (!all) q = q.eq('is_active', true);
   const [rows, reserved] = await Promise.all([q.then(must), reservedByItem(win.start.toISOString(), win.end.toISOString())]);
   res.json({
     window: { start: win.start.toISOString(), end: win.end.toISOString(), now: win.now },
-    items: (rows || []).map((i) => shapeItem(i, me, Math.max(0, i.total_quantity - (reserved[i.id] || 0)))),
+    items: sortCatalog(rows || []).map((i) => shapeItem(i, me, Math.max(0, i.total_quantity - (reserved[i.id] || 0)))),
   });
 }));
 
@@ -279,6 +286,7 @@ router.get('/ledger', auth, ah(async (req, res) => {
   res.json({
     account,
     payments: await loadPayments(account),
+    balance: await (async () => { const b = (await accountBooks()).get(account); return b ? { rentals: round2(b.rentals), paid: round2(b.paid), due: b.due } : { rentals: 0, paid: 0, due: 0 }; })(),
     groups: [...new Set([account, ...[...accounts].filter(([, a]) => a === account).map(([g]) => g)])],
     requests: (rows || []).filter((r) => accountOf(accounts, effectiveGradegroup(r)) === account)
       .map((r) => shapeRequest(r, { price: true, contact: false })),
@@ -498,53 +506,111 @@ admin.post('/import', ah(async (req, res) => {
   res.json({ added, skipped });
 }));
 
-// Ministry accounts: unpaid totals per grade group.
-const unpaidRequests = async () => must(await supabase.from('requests')
-  .select('id, gradegroup, total_price, paid, requester:users!requests_requester_id_fkey ( gradegroup )')
-  .in('status', BILLABLE).eq('paid', false).limit(5000)) || [];
+// ── ministry accounts: what each one owes ───────────────────────────────────
+const round2 = (n) => Math.round(Number(n) * 100) / 100;
+
+/** Oldest requests are covered first by what the account has paid (a payment may be partial). */
+const coveredBy = (requests, paid) => {
+  const covered = new Set();
+  let left = paid;
+  for (const r of requests) {
+    const t = Number(r.total_price || 0);
+    if (t === 0 || t <= left + 1e-9) { covered.add(r.id); left -= t; } else break;
+  }
+  return covered;
+};
+
+/**
+ * Every account with its billable requests, rentals, payments and what is still due
+ * (due = rentals − payments, the same figure as the Excel statement).
+ */
+const accountBooks = async () => {
+  const sc = await schema();
+  const [rows, accounts, pays] = await Promise.all([
+    supabase.from('requests')
+      .select('id, gradegroup, start_time, total_price, paid, requester:users!requests_requester_id_fkey ( gradegroup )')
+      .in('status', BILLABLE).order('start_time', { ascending: true }).limit(5000).then(must),
+    loadAccounts(),
+    sc.payments ? supabase.from('ministry_payments').select('account, amount').then(must) : [],
+  ]);
+  const books = new Map();
+  const book = (a) => { if (!books.has(a)) books.set(a, { account: a, requests: [], rentals: 0, paid: 0 }); return books.get(a); };
+  for (const r of rows || []) {
+    const a = accountOf(accounts, effectiveGradegroup(r));
+    if (!a) continue;
+    const b = book(a);
+    b.requests.push(r); b.rentals += Number(r.total_price || 0);
+  }
+  for (const p of pays || []) book(p.account).paid += Number(p.amount || 0);
+  for (const b of books.values()) {
+    if (sc.payments) b.covered = coveredBy(b.requests, b.paid);
+    else { // before the payments table exists: the old per-request «paid» flag
+      b.covered = new Set(b.requests.filter((r) => r.paid === true).map((r) => r.id));
+      b.paid = b.requests.filter((r) => b.covered.has(r.id)).reduce((t, r) => t + Number(r.total_price || 0), 0);
+    }
+    b.unpaid = b.requests.filter((r) => !b.covered.has(r.id));
+    b.due = round2(b.rentals - b.paid);
+  }
+  return books;
+};
+
+/** Keeps each request's «paid» flag in step with the payments (oldest first). Run after every payment change. */
+const reconcilePaid = async (account) => {
+  if (!(await schema()).payments) return;
+  const b = (await accountBooks()).get(account);
+  if (!b) return;
+  const toPaid = b.requests.filter((r) => b.covered.has(r.id) && r.paid !== true).map((r) => r.id);
+  const toUnpaid = b.requests.filter((r) => !b.covered.has(r.id) && r.paid === true).map((r) => r.id);
+  if (toPaid.length) must(await supabase.from('requests').update({ paid: true, paid_at: new Date().toISOString() }).in('id', toPaid));
+  if (toUnpaid.length) must(await supabase.from('requests').update({ paid: false, paid_at: null }).in('id', toUnpaid));
+};
 
 admin.get('/billing', ah(async (_req, res) => {
   if (!(await needs(res, 'paid'))) return;
   const sc = await schema();
-  const [rows, coords, accounts] = await Promise.all([
-    unpaidRequests(),
+  const [books, coords, accounts] = await Promise.all([
+    accountBooks(),
     sc.coord ? supabase.from('users').select(`id, full_name, gradegroup${sc.title ? ', title' : ''}`).eq('is_coordinator', true).then(must) : [],
     loadAccounts(),
   ]);
-  const by = new Map();
-  for (const r of rows) {
-    const g = accountOf(accounts, effectiveGradegroup(r));
-    if (!g) continue;
-    const b = by.get(g) || { ministry: g, due: 0, count: 0 };
-    b.due += Number(r.total_price || 0); b.count += 1;
-    by.set(g, b);
-  }
-  res.json({
-    billing: [...by.values()].sort((a, b) => b.due - a.due)
-      .map((b) => ({ ...b, coordinators: (coords || []).filter((c) => accountOf(accounts, c.gradegroup) === b.ministry).map(userLabel) })),
-  });
+  const billing = [...books.values()].filter((b) => b.due > 0)
+    .map((b) => ({
+      ministry: b.account, due: b.due, count: b.unpaid.length, rentals: round2(b.rentals), paid: round2(b.paid),
+      coordinators: (coords || []).filter((c) => accountOf(accounts, c.gradegroup) === b.account).map(userLabel),
+    }))
+    .sort((a, b) => b.due - a.due);
+  res.json({ billing });
 }));
 
-// «تم السداد»: records a payment for everything unpaid in that account, then marks those requests paid.
+// «تم السداد»: records what the ministry paid (all of it by default, or less) and marks the oldest requests it covers as paid.
 admin.post('/billing/settle', ah(async (req, res) => {
   const g = String(req.body?.ministry || '').trim();
   if (!g) return fail(res, 400, 'ministry is required');
-  if (!(await needs(res, 'paid'))) return;
+  const sc = await needs(res, 'paid');
+  if (!sc) return;
   const paidOn = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body?.paid_on || '')) ? req.body.paid_on : cairoToday();
   const note = String(req.body?.note || '').trim().slice(0, 300) || null;
-  const accounts = await loadAccounts();
-  const unpaid = (await unpaidRequests()).filter((r) => accountOf(accounts, effectiveGradegroup(r)) === g);
-  if (!unpaid.length) return fail(res, 400, 'Nothing to settle');
-  const ids = unpaid.map((r) => r.id);
-  const amount = unpaid.reduce((s, r) => s + Number(r.total_price || 0), 0);
-  let payment = null;
-  if ((await schema()).payments) {
-    payment = must(await supabase.from('ministry_payments')
-      .insert({ account: g, amount, paid_on: paidOn, note, request_ids: ids, recorded_by: req.user.id })
-      .select('id, account, amount, paid_on').single());
+  const before = (await accountBooks()).get(g);
+  if (!before || !(before.due > 0)) return fail(res, 400, 'Nothing to settle');
+  const raw = req.body?.amount;
+  const amount = raw === undefined || raw === null || raw === '' ? before.due : round2(raw);
+  if (!Number.isFinite(amount) || amount <= 0) return fail(res, 400, 'المبلغ لازم يكون أكبر من صفر');
+  if (amount > before.due + 0.001) return fail(res, 400, `المبلغ أكبر من المطلوب سداده (${before.due})`);
+
+  if (!sc.payments) { // old database without the payments table: only settling everything is possible
+    if (amount < before.due) return fail(res, 409, MIGRATION_MESSAGE + ' (partial payments)', { code: 'NEEDS_MIGRATION' });
+    const ids = before.unpaid.map((r) => r.id);
+    must(await supabase.from('requests').update({ paid: true, paid_at: new Date().toISOString() }).in('id', ids));
+    return res.json({ ok: true, settled: ids.length, amount, remaining: 0, payment: null });
   }
-  must(await supabase.from('requests').update({ paid: true, paid_at: new Date().toISOString() }).in('id', ids));
-  res.json({ ok: true, settled: ids.length, amount, payment });
+
+  const after = coveredBy(before.requests, before.paid + amount);
+  const ids = before.requests.filter((r) => after.has(r.id) && !before.covered.has(r.id)).map((r) => r.id);
+  const payment = must(await supabase.from('ministry_payments')
+    .insert({ account: g, amount, paid_on: paidOn, note, request_ids: ids, recorded_by: req.user.id })
+    .select('id, account, amount, paid_on').single());
+  await reconcilePaid(g);
+  res.json({ ok: true, settled: ids.length, amount, remaining: round2(before.due - amount), payment });
 }));
 
 // Payments history (المدفوعات), optionally for one account.
@@ -561,13 +627,13 @@ admin.get('/payments.xlsx', ah(async (req, res) => {
   sendXlsx(res, await paymentsWorkbook({ title, payments }), `${title} ${cairoToday()}.xlsx`);
 }));
 
-// Undo a payment recorded by mistake: its requests become unpaid again.
+// Undo a payment recorded by mistake: the requests it covered become due again.
 admin.delete('/payments/:id', ah(async (req, res) => {
   if (!(await needs(res, 'payments'))) return;
-  const p = must(await supabase.from('ministry_payments').select('id, request_ids').eq('id', req.params.id).maybeSingle());
+  const p = must(await supabase.from('ministry_payments').select('id, account').eq('id', req.params.id).maybeSingle());
   if (!p) return fail(res, 404, 'Payment not found');
-  if ((p.request_ids || []).length) must(await supabase.from('requests').update({ paid: false, paid_at: null }).in('id', p.request_ids));
   must(await supabase.from('ministry_payments').delete().eq('id', p.id));
+  await reconcilePaid(p.account);
   res.json({ ok: true });
 }));
 
@@ -591,7 +657,11 @@ admin.patch('/users/:id', ah(async (req, res) => {
     if (req.params.id === req.user.id && cols.role !== 'manager') return fail(res, 400, 'You cannot remove your own manager role');
     Object.assign(p, cols);
   }
-  if (b.gradegroup !== undefined) p.gradegroup = b.gradegroup ? String(b.gradegroup) : null;
+  if (b.gradegroup !== undefined || b.gradegroups !== undefined) {
+    const list = [...new Set([b.gradegroup, ...(Array.isArray(b.gradegroups) ? b.gradegroups : [])].map((g) => String(g || '').trim()).filter(Boolean))];
+    p.gradegroup = list[0] || null;
+    if ((await schema()).userGroups) p.gradegroups = list;
+  }
   if (b.title !== undefined) p.title = [0, 1].includes(b.title) ? b.title : null;
   if (!Object.keys(p).length) return fail(res, 400, 'Nothing to update');
   const sc = await schema();
@@ -608,8 +678,9 @@ admin.patch('/users/:id', ah(async (req, res) => {
 // so their old requests, comments and condition reports stay intact.
 admin.delete('/users/:id', ah(async (req, res) => {
   if (req.params.id === req.user.id) return fail(res, 400, 'You cannot remove your own account');
-  const user = must(await supabase.from('users').select('id').eq('id', req.params.id).maybeSingle());
+  const user = must(await supabase.from('users').select('id, role').eq('id', req.params.id).maybeSingle());
   if (!user) return fail(res, 404, 'User not found');
+  if (user.role === 'manager') return fail(res, 400, 'حسابات خدام وسائل الإيضاح محمية ومينفعش تتحذف. لو عايز تشيله غيّر صلاحيته الأول.', { code: 'PROTECTED' });
   const { error } = await supabase.from('users').delete().eq('id', req.params.id);
   if (!error) return res.json({ ok: true, removed: 'deleted' });
   if (error.code !== '23503') throw error; // anything other than "still referenced"

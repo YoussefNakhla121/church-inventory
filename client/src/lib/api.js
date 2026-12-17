@@ -37,6 +37,8 @@ const AR = [
   [/invalid phone or password/i, 'رقم الموبايل أو كلمة السر غلط'],
   [/phone already registered/i, 'الرقم ده متسجل قبل كده، جرّب تسجيل الدخول'],
   [/invalid phone number/i, 'رقم الموبايل مش صحيح'],
+  [/invalid ministry for this account/i, 'الخدمة دي مش من خدماتك. عدّلها من «حسابي».'],
+  [/nothing to settle/i, 'مفيش مبلغ مطلوب سداده للخدمة دي'],
   [/invalid email address/i, 'الإيميل مش مكتوب صح'],
   [/phone and password are required/i, 'اكتب رقم الموبايل وكلمة السر'],
   [/gmail already taken/i, 'الإيميل ده متسجل قبل كده، جرّب تسجيل الدخول'],
