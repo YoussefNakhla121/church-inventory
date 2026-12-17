@@ -4,6 +4,7 @@ import { T } from '../lib/i18n.js';
 import { norm, TIME_MIN, TIME_MAX, TIME_STEP } from '../lib/text.js';
 import { ymd, addDays, atTime, fmtDate, fmtTime } from '../lib/format.js';
 import ItemCard from '../components/ItemCard.jsx';
+import { lessonText } from '../components/LessonsModal.jsx';
 import Calendar from '../components/Calendar.jsx';
 import { Spinner, Btn, inputCls } from '../components/ui.jsx';
 
@@ -48,14 +49,25 @@ export default function Catalog({ items, categories, role, cart, win, onWindow, 
   const [q, setQ] = useState(''), [cat, setCat] = useState('all'), [onlyAvail, setOnlyAvail] = useState(false);
   const [limit, setLimit] = useState(48);
   const inCart = useMemo(() => new Set((cart || []).map((c) => c.id)), [cart]);
-  const shown = useMemo(() => (items || []).filter((it) => it.is_active !== false && (cat === 'all' || it.category === cat) && (!onlyAvail || it.available > 0)
-    && (!q || norm(`${it.name_ar} ${it.name_en} ${it.category} ${it.description || ''}`).includes(norm(q)))), [items, q, cat, onlyAvail]);
+  // The search also looks inside an item's lessons: the card then says which lesson matched.
+  const found = useMemo(() => {
+    const k = norm(q), out = [];
+    for (const it of items || []) {
+      if (it.is_active === false || !(cat === 'all' || it.category === cat) || (onlyAvail && !(it.available > 0))) continue;
+      if (!k) { out.push({ it }); continue; }
+      if (norm(`${it.name_ar} ${it.name_en} ${it.category} ${it.description || ''}`).includes(k)) { out.push({ it }); continue; }
+      const hit = (it.lessons || []).find((l) => lessonText(l).includes(k));
+      if (hit) out.push({ it, hit: hit.title });
+    }
+    return out;
+  }, [items, q, cat, onlyAvail]);
+  const shown = found;
   return (
     <section className="max-w-[1240px] mx-auto px-4 py-5">
       <div className="flex flex-col sm:flex-row gap-3 mb-3">
         <div className="relative flex-1">
           <Search className="absolute top-1/2 -translate-y-1/2 start-4 text-muted" />
-          <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setLimit(48); }} placeholder={T('دوّر بالاسم أو الوصف…', 'Search by name or description…')} aria-label={T('بحث', 'Search')}
+          <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setLimit(48); }} placeholder={T('دوّر بالاسم أو الوصف أو اسم درس…', 'Search by name, description or lesson…')} aria-label={T('بحث', 'Search')}
             className="w-full rounded-xl bg-white border border-line ps-12 pe-4 min-h-[52px] outline-none focus:border-brand" />
         </div>
         <select value={cat} onChange={(e) => { setCat(e.target.value); setLimit(48); }} aria-label={T('التصنيف', 'Category')} className="rounded-xl bg-white border border-line px-4 min-h-[52px] sm:w-72 outline-none focus:border-brand">
@@ -74,7 +86,7 @@ export default function Catalog({ items, categories, role, cart, win, onWindow, 
       </div>
       {!items ? <Spinner /> : shown.length ? <>
         <div className="grid gap-5 grid-cols-[repeat(auto-fill,minmax(min(100%,270px),1fr))]">
-          {shown.slice(0, limit).map((it) => <ItemCard key={it.id} it={it} role={role} inCart={inCart.has(it.id)} windowNow={!win}
+          {shown.slice(0, limit).map(({ it, hit }) => <ItemCard key={it.id} it={it} lessonHit={hit} query={q} role={role} inCart={inCart.has(it.id)} windowNow={!win}
             onOrder={onOrder} onEdit={onEdit} onDelete={onDelete} onRestore={onRestore} onHistory={onHistory} />)}
         </div>
         {shown.length > limit && <div className="text-center mt-6"><button onClick={() => setLimit(limit + 48)} className="min-h-[48px] rounded-xl px-6 font-bold bg-white border-2 border-line hover:bg-sand">{T(`عرض أكتر (${shown.length - limit} كمان)`, `Show more (${shown.length - limit} more)`)}</button></div>}
