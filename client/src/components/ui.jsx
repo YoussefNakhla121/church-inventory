@@ -24,14 +24,18 @@ export function Modal({ title, onClose, children, wide }) {
     document.body.style.overflow = 'hidden';
     return () => { removeEventListener('keydown', f); document.body.style.overflow = ''; };
   }, [onClose]);
+  // On phones this is a bottom sheet (grab handle, compact header, icon-only close); from sm up it is the usual centred dialog.
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-brand-900/50 p-0 sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" className={`fade bg-white w-full ${wide ? 'sm:max-w-4xl' : 'sm:max-w-lg'} max-h-[94vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl shadow-2xl`}>
-        <div className="sticky top-0 bg-white z-10 flex items-center justify-between gap-3 px-5 py-4 border-b border-line">
-          <h2 className="text-xl font-extrabold text-ink">{title}</h2>
-          <Btn kind="soft" icon={X} onClick={onClose} className="!min-h-[44px] !px-3">{T('إغلاق', 'Close')}</Btn>
+      <div role="dialog" aria-modal="true" className={`fade bg-white w-full ${wide ? 'sm:max-w-4xl' : 'sm:max-w-lg'} max-h-[92dvh] sm:max-h-[94vh] overflow-y-auto overscroll-contain rounded-t-3xl sm:rounded-3xl shadow-2xl`}>
+        <div className="sticky top-0 bg-white z-10 border-b border-line">
+          <span aria-hidden="true" className="sm:hidden block mx-auto mt-2 w-10 h-1 rounded-full bg-line" />
+          <div className="flex items-center justify-between gap-3 px-4 py-2 sm:px-5 sm:py-4">
+            <h2 className="text-lg sm:text-xl font-extrabold text-ink leading-snug sm:leading-7">{title}</h2>
+            <Btn kind="soft" icon={X} onClick={onClose} aria-label={T('إغلاق', 'Close')} className="!min-h-[40px] sm:!min-h-[44px] !px-2.5 sm:!px-3 shrink-0"><span className="hidden sm:inline">{T('إغلاق', 'Close')}</span></Btn>
+          </div>
         </div>
-        <div className="p-5">{children}</div>
+        <div className="p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-5">{children}</div>
       </div>
     </div>
   );
@@ -74,7 +78,7 @@ export const ErrorText = ({ children }) => children
   : null;
 
 export const Toast = ({ toast }) => toast && (
-  <div role="status" className={`fixed bottom-5 inset-x-4 sm:inset-x-auto sm:start-5 z-[60] fade rounded-2xl px-5 py-4 font-bold shadow-xl flex items-center gap-2 text-white ${toast.k === 'warn' ? 'bg-amber-700' : 'bg-brand-800'}`}>
+  <div role="status" className={`fixed top-[calc(3.5rem+env(safe-area-inset-top))] md:top-auto md:bottom-5 inset-x-3 sm:inset-x-auto sm:start-5 z-[60] fade rounded-2xl px-4 py-3 md:px-5 md:py-4 text-[15px] md:text-[17px] font-bold shadow-xl flex items-center gap-2 text-white ${toast.k === 'warn' ? 'bg-amber-700' : 'bg-brand-800'}`}>
     {toast.k === 'warn' ? <AlertCircle /> : <Check />}{toast.m}
   </div>
 );
