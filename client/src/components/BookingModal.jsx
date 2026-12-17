@@ -12,11 +12,10 @@ import { PLACEHOLDER } from '../lib/placeholder.js';
 
 const TIMES = []; for (let m = TIME_MIN; m <= TIME_MAX; m += TIME_STEP) TIMES.push(m);
 
-/** First bookable slot: the next half hour at least 30 minutes from now (today), else 10:00 tomorrow. */
-function firstSlot() {
+/** First day offered: today, or tomorrow once today's last slot has passed. The times are never pre-filled: the servant chooses them. */
+function firstDate() {
   const now = new Date(), min = now.getHours() * 60 + now.getMinutes() + 30;
-  const slot = TIMES.find((m) => m >= min && m <= TIME_MAX - 120);
-  return slot != null ? { date: ymd(now), from: slot } : { date: ymd(addDays(1)), from: 10 * 60 };
+  return TIMES.some((m) => m >= min && m <= TIME_MAX - 120) ? ymd(now) : ymd(addDays(1));
 }
 
 /**
@@ -25,16 +24,18 @@ function firstSlot() {
  */
 export default function BookingModal({ cart, setCart, items, user, gradegroups, onClose, onBooked, onAddMore, onOpenMine }) {
   const role = uiRole(user), showPrice = role === 'coord' || role === 'admin';
-  const first = useMemo(firstSlot, []);
-  const [startDate, setStartDate] = useState(first.date), [from, setFrom] = useState(first.from);
-  const [endDate, setEndDate] = useState(first.date), [to, setTo] = useState(Math.min(first.from + 120, TIME_MAX));
+  const first = useMemo(firstDate, []);
+  const [startDate, setStartDate] = useState(first), [from, setFrom] = useState(null);
+  const [endDate, setEndDate] = useState(first), [to, setTo] = useState(null);
   const [notes, setNotes] = useState(''), [group, setGroup] = useState(role === 'admin' ? '' : myGroups(user)[0] || '');
   const [avail, setAvail] = useState({}), [checking, setChecking] = useState(false);
   const [done, setDone] = useState(null), [conflicts, setConflicts] = useState(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
 
-  const start = atTime(startDate, from), end = atTime(endDate < startDate ? startDate : endDate, to);
-  const tooEarly = start <= new Date(), backwards = end <= start;
-  const valid = !tooEarly && !backwards;
+  // pick-up and return times have no default: the request can't be confirmed until both are chosen
+  const hasTimes = from != null && to != null;
+  const start = atTime(startDate, from ?? TIME_MIN), end = atTime(endDate < startDate ? startDate : endDate, to ?? TIME_MIN);
+  const tooEarly = hasTimes && start <= new Date(), backwards = hasTimes && end <= start;
+  const valid = hasTimes && !tooEarly && !backwards;
   const byId = useMemo(() => new Map((items || []).map((i) => [i.id, i])), [items]);
   const mine = myGroups(user), pickGroup = role === 'admin' || mine.length > 1;
   // lessons picked per item; ids of lessons that no longer exist are dropped
@@ -61,6 +62,7 @@ export default function BookingModal({ cart, setCart, items, user, gradegroups, 
 
   const submit = async () => {
     setErr(''); setConflicts(null);
+    if (!hasTimes) return setErr(T('اختار ساعة الاستلام وساعة الرجوع', 'Choose the pick-up and return times'));
     if (role === 'admin' && !group) return setErr(T('اختار الخدمة اللي الطلب ليها', 'Choose the ministry this request is for'));
     setBusy(true);
     try {
@@ -136,7 +138,8 @@ export default function BookingModal({ cart, setCart, items, user, gradegroups, 
           </div>
           <div className="mb-4 grid grid-cols-2 gap-3">
             <label><span className="block font-bold mb-2">{T('ساعة الاستلام', 'Pick-up time')}</span>
-              <select className={inputCls + (tooEarly ? ' !border-bad' : '')} value={from} onChange={(e) => { const v = +e.target.value; setFrom(v); if (endDate <= startDate && to <= v) setTo(Math.min(v + 120, TIME_MAX)); }}>
+              <select className={inputCls + (tooEarly || (!hasTimes && from == null) ? ' !border-bad' : '')} value={from ?? ''} onChange={(e) => setFrom(e.target.value === '' ? null : +e.target.value)}>
+                <option value="">{T('اختار الساعة', 'Choose time')}</option>
                 {TIMES.map((m) => <option key={m} value={m}>{fmtTime(m)}</option>)}</select></label>
             <label><span className="block font-bold mb-2">{T('يوم الرجوع', 'Return day')}</span>
               <select className={inputCls} value={endDate} onChange={(e) => setEndDate(e.target.value)}>
@@ -144,9 +147,11 @@ export default function BookingModal({ cart, setCart, items, user, gradegroups, 
                   .filter((d) => d <= ymd(addDays(MAX_DAYS_AHEAD + 14)))
                   .map((d, k) => <option key={d} value={d}>{k === 0 ? T('نفس اليوم', 'Same day') : fmtDate(d)}</option>)}</select></label>
             <label className="col-span-2"><span className="block font-bold mb-2">{T('ساعة الرجوع', 'Return time')}</span>
-              <select className={inputCls + (backwards ? ' !border-bad' : '')} value={to} onChange={(e) => setTo(+e.target.value)}>
+              <select className={inputCls + (backwards || to == null ? ' !border-bad' : '')} value={to ?? ''} onChange={(e) => setTo(e.target.value === '' ? null : +e.target.value)}>
+                <option value="">{T('اختار الساعة', 'Choose time')}</option>
                 {TIMES.map((m) => <option key={m} value={m}>{fmtTime(m)}</option>)}</select></label>
-            {tooEarly ? <p className="col-span-2 text-bad font-bold text-[15px]">{T('وقت الاستلام عدّى، اختار وقت جاي', 'Pick-up time has passed — choose a later time')}</p>
+            {!hasTimes ? <p className="col-span-2 text-bad font-bold text-[15px]">{T('لازم تختار ساعة الاستلام وساعة الرجوع', 'Choose both the pick-up and the return time')}</p>
+              : tooEarly ? <p className="col-span-2 text-bad font-bold text-[15px]">{T('وقت الاستلام عدّى، اختار وقت جاي', 'Pick-up time has passed — choose a later time')}</p>
               : backwards ? <p className="col-span-2 text-bad font-bold text-[15px]">{T('وقت الرجوع لازم يكون بعد وقت الاستلام', 'Return must be after pick-up')}</p>
               : <p className="col-span-2 text-muted text-[15px]">{T('المدة:', 'Duration:')} {fmtDur(durMin(start, end))}</p>}
           </div>
@@ -161,10 +166,10 @@ export default function BookingModal({ cart, setCart, items, user, gradegroups, 
 
           <div className="rounded-2xl bg-sand border border-line p-4 mb-4 text-[16px] space-y-1">
             <p className="flex items-center gap-2"><User size={18} className="text-brand" /><b>{uName(user)}</b> — {minName(group || null)}</p>
-            <p className="flex items-center gap-2"><CalIcon size={18} className="text-brand" />{fmtDate(start)} · {fmtTime(start)}</p>
-            <p className="flex items-center gap-2"><Clock size={18} className="text-brand" />{T('الرجوع:', 'Return:')} {fmtDate(end)} · {fmtTime(end)}</p>
-            {showPrice && lines.length > 0 && <p className="flex items-center gap-2 font-bold text-lg"><Receipt size={18} className="text-brand" />{T('الإجمالي التقريبي:', 'Estimated total:')} <span className="text-ok">{money(est.total)}</span></p>}
-            {showPrice && lines.length > 0 && <p className="text-[14px] text-muted">{est.multi
+            <p className="flex items-center gap-2"><CalIcon size={18} className="text-brand" />{fmtDate(start)}{from != null && <> · {fmtTime(start)}</>}</p>
+            <p className="flex items-center gap-2"><Clock size={18} className="text-brand" />{T('الرجوع:', 'Return:')} {fmtDate(end)}{to != null && <> · {fmtTime(end)}</>}</p>
+            {showPrice && hasTimes && lines.length > 0 && <p className="flex items-center gap-2 font-bold text-lg"><Receipt size={18} className="text-brand" />{T('الإجمالي التقريبي:', 'Estimated total:')} <span className="text-ok">{money(est.total)}</span></p>}
+            {showPrice && hasTimes && lines.length > 0 && <p className="text-[14px] text-muted">{est.multi
               ? T(`أكتر من يوم: كل يوم بسعر ساعتين (${est.numDays} أيام = ${est.hours} ساعة)`, `Several days: each day costs 2 hours (${est.numDays} days = ${est.hours} h)`)
               : est.capped ? T('أكتر من ساعتين في نفس اليوم: بيتحسب سعر ساعتين بس', 'Over 2 hours in one day: charged as 2 hours')
               : T(`سعر الساعة × ${est.hours} ساعة`, `Hourly price × ${est.hours} h`)}</p>}

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ShoppingBag, Lock, History, Pencil, Trash2, Check, Undo2, BookOpen } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, ShoppingBag, Lock, History, Pencil, Trash2, Check, Undo2, BookOpen } from 'lucide-react';
 import { T } from '../lib/i18n.js';
 import { itemName, money } from '../lib/format.js';
 import Carousel from './Carousel.jsx';
@@ -9,8 +9,30 @@ import { PLACEHOLDER } from '../lib/placeholder.js';
 import { useMobile } from '../lib/useMobile.js';
 import LessonsModal from './LessonsModal.jsx';
 
+/** Phone thumbnail: swipe or tap the arrows to switch photos without opening them; tap the photo to see it full screen. */
+function Thumb({ imgs, alt, dim, onOpen }) {
+  const ref = useRef(null), [i, setI] = useState(0);
+  const go = (n) => { const k = (n + imgs.length) % imgs.length; ref.current?.children[k]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' }); setI(k); };
+  const arrow = 'absolute top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-white/80 shadow text-brand-800 grid place-items-center';
+  return (
+    <div className="relative shrink-0 w-[104px] h-[104px] self-start rounded-xl overflow-hidden bg-sand border border-line">
+      <div ref={ref} dir="ltr" className="snap h-full" onScroll={(e) => { const el = e.currentTarget; setI(Math.round(Math.abs(el.scrollLeft) / el.clientWidth)); }}>
+        {imgs.map((src, k) => <img key={k} src={src} alt={`${alt} ${k + 1}`} loading="lazy" draggable="false" onClick={() => onOpen(i)}
+          className={`w-full h-full object-contain ${dim ? 'opacity-50' : ''}`} />)}
+      </div>
+      {imgs.length > 1 && <>
+        <button type="button" aria-label={T('الصورة السابقة', 'Previous photo')} onClick={() => go(i - 1)} className={arrow + ' left-0.5'}><ChevronLeft size={16} /></button>
+        <button type="button" aria-label={T('الصورة التالية', 'Next photo')} onClick={() => go(i + 1)} className={arrow + ' right-0.5'}><ChevronRight size={16} /></button>
+        <div className="absolute bottom-1 inset-x-0 flex justify-center gap-1 pointer-events-none" dir="ltr">
+          {imgs.map((_, k) => <span key={k} className={`h-1.5 rounded-full ${k === i ? 'w-4 bg-brand' : 'w-1.5 bg-white/90 border border-line'}`} />)}
+        </div>
+      </>}
+    </div>
+  );
+}
+
 export default function ItemCard({ it, role, inCart, windowNow, lessonHit, query, onOrder, onEdit, onDelete, onRestore, onHistory }) {
-  const [lessonsOpen, setLessonsOpen] = useState(false), [photo, setPhoto] = useState(false);
+  const [lessonsOpen, setLessonsOpen] = useState(false), [photo, setPhoto] = useState(null);
   const mobile = useMobile();
   const lessonCount = it.lessons?.length || 0;
   const locked = it.available === 0;
@@ -20,13 +42,12 @@ export default function ItemCard({ it, role, inCart, windowNow, lessonHit, query
   // Phones: a compact row (small photo beside the details) so many items fit on one screen.
   if (mobile) {
     const imgs = it.images?.length ? it.images : [PLACEHOLDER];
+    // the A/V servants have the most icons on the row, so their «add» button shows only the icon
+    const iconOnly = role === 'admin';
     const icon = 'w-10 h-10 rounded-xl border-2 border-line bg-white text-brand-800 grid place-items-center shrink-0 active:bg-sand';
     return (
       <article className={`bg-white rounded-2xl border p-2.5 flex gap-3 shadow-[0_1px_2px_rgba(43,24,16,.06)] ${inCart ? 'border-brand ring-2 ring-brand-100' : 'border-line'}`}>
-        <button type="button" onClick={() => setPhoto(true)} aria-label={T('كبّر الصورة', 'View photo')} className="relative shrink-0 w-[104px] h-[104px] self-start rounded-xl overflow-hidden bg-sand border border-line">
-          <img src={imgs[0]} alt={itemName(it)} loading="lazy" className={`w-full h-full object-contain ${locked || inactive ? 'opacity-50' : ''}`} />
-          {imgs.length > 1 && <span className="absolute bottom-1 end-1 rounded-md bg-black/60 text-white text-[11px] font-bold px-1.5 leading-5" dir="ltr">1/{imgs.length}</span>}
-        </button>
+        <Thumb imgs={imgs} alt={itemName(it)} dim={locked || inactive} onOpen={setPhoto} />
         <div className="min-w-0 flex-1 flex flex-col gap-1">
           <h3 className="text-[16px] font-extrabold leading-snug [display:-webkit-box] [-webkit-line-clamp:2] [-webkit-box-orient:vertical] overflow-hidden">{itemName(it)}</h3>
           <p className="text-[13px] leading-tight flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -39,8 +60,8 @@ export default function ItemCard({ it, role, inCart, windowNow, lessonHit, query
           <div className="mt-auto pt-1 flex items-center gap-1.5">
             {inactive
               ? <Btn kind="ok" icon={Undo2} onClick={() => onRestore(it)} className="flex-1 !min-h-[40px] !px-3 text-[15px]">{T('رجّعها', 'Restore')}</Btn>
-              : <Btn kind={inCart ? 'dark' : 'primary'} icon={inCart ? Check : locked && windowNow ? Lock : ShoppingBag} onClick={() => onOrder(it)} className="flex-1 !min-h-[40px] !px-3 text-[15px]">
-                {inCart ? T('في طلبك ✓', 'In request ✓') : T('أضف لطلبي', 'Add')}</Btn>}
+              : <Btn kind={inCart ? 'dark' : 'primary'} icon={inCart ? Check : locked && windowNow ? Lock : ShoppingBag} onClick={() => onOrder(it)} aria-label={inCart ? T('في طلبك – افتح الطلب', 'In your request – open') : T('أضف لطلبي', 'Add to my request')} className={`flex-1 !min-h-[40px] !px-3 text-[15px] ${iconOnly ? '[&>span:empty]:hidden' : ''}`}>
+                {iconOnly ? '' : inCart ? T('في طلبك ✓', 'In request ✓') : T('أضف لطلبي', 'Add')}</Btn>}
             {lessonCount > 0 && <button type="button" onClick={() => setLessonsOpen(true)} aria-label={T(`الدروس (${lessonCount})`, `Lessons (${lessonCount})`)} className={icon + ' relative'}>
               <BookOpen size={19} /><span className="absolute -top-1.5 -end-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand text-white text-[10px] font-extrabold grid place-items-center">{lessonCount}</span></button>}
             {showPrice && <button type="button" onClick={() => onHistory(it)} aria-label={T('سجل الأداة', 'Item history')} className={icon}><History size={19} /></button>}
@@ -50,7 +71,7 @@ export default function ItemCard({ it, role, inCart, windowNow, lessonHit, query
             </>}
           </div>
         </div>
-        {photo && <Lightbox imgs={imgs} alt={itemName(it)} onClose={() => setPhoto(false)} />}
+        {photo != null && <Lightbox imgs={imgs} start={photo} alt={itemName(it)} onClose={() => setPhoto(null)} />}
         {lessonsOpen && <LessonsModal it={it} initialQuery={lessonHit ? query : ''} onClose={() => setLessonsOpen(false)} />}
       </article>
     );

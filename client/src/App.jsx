@@ -84,8 +84,9 @@ export default function App() {
       <header className="md:hidden bg-brand-800 text-white sticky top-0 z-40 pt-[env(safe-area-inset-top)]">
         <div className="h-12 px-3 flex items-center gap-2.5">
           <button onClick={() => setView('catalog')} className="flex items-center gap-2 text-start min-w-0 flex-1" aria-label={T('الصفحة الرئيسية', 'Home')}>
-            <img src="/logo.jpg" alt="" className="w-8 h-8 rounded-full bg-white shrink-0" />
-            <span className="text-[17px] font-extrabold leading-none truncate">{T('خدمة وسائل الإيضاح', 'Teaching Aids Ministry')}</span>
+            {/* the logo is a circle on a square picture: scale it a little so the round crop never cuts its edge */}
+            <span className="w-9 h-9 rounded-full overflow-hidden bg-[#1f4fc4] shrink-0 grid place-items-center"><img src="/logo.jpg" alt="" className="w-full h-full object-cover scale-[1.08] block" /></span>
+            <span className="text-[17px] font-extrabold leading-[1.7] whitespace-nowrap">{T('خدمة وسائل الإيضاح', 'Teaching Aids Ministry')}</span>
           </button>
           <button onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')} aria-label={lang === 'ar' ? 'English' : 'عربي'}
             className="h-9 min-w-9 px-2 rounded-full border border-white/25 grid place-items-center text-[13px] font-extrabold hover:bg-white/10">{lang === 'ar' ? 'EN' : 'عربي'}</button>
