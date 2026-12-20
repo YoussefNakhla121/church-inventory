@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Search, CalendarClock, X, Check, PackagePlus, ChevronDown, ChevronUp } from 'lucide-react';
+import { Search, CalendarClock, X, Check, PackagePlus } from 'lucide-react';
 import { T } from '../lib/i18n.js';
 import { norm, TIME_MIN, TIME_MAX, TIME_STEP } from '../lib/text.js';
 import { ymd, addDays, atTime, fmtDate, fmtTime } from '../lib/format.js';
@@ -7,18 +7,6 @@ import ItemCard from '../components/ItemCard.jsx';
 import { lessonText } from '../components/LessonsModal.jsx';
 import Calendar from '../components/Calendar.jsx';
 import { Spinner, Btn, inputCls } from '../components/ui.jsx';
-
-// each category gets its own colour so the chips are easy to tell apart: [resting, selected]
-const CAT_COLORS = [
-  ['bg-blue-50 text-blue-800 border-blue-200', 'bg-blue-700 text-white border-blue-700'],
-  ['bg-amber-50 text-amber-800 border-amber-200', 'bg-amber-600 text-white border-amber-600'],
-  ['bg-emerald-50 text-emerald-800 border-emerald-200', 'bg-emerald-700 text-white border-emerald-700'],
-  ['bg-rose-50 text-rose-800 border-rose-200', 'bg-rose-600 text-white border-rose-600'],
-  ['bg-violet-50 text-violet-800 border-violet-200', 'bg-violet-700 text-white border-violet-700'],
-  ['bg-cyan-50 text-cyan-800 border-cyan-200', 'bg-cyan-700 text-white border-cyan-700'],
-  ['bg-orange-50 text-orange-800 border-orange-200', 'bg-orange-600 text-white border-orange-600'],
-  ['bg-teal-50 text-teal-800 border-teal-200', 'bg-teal-700 text-white border-teal-700'],
-];
 
 const TIMES = []; for (let m = TIME_MIN; m <= TIME_MAX; m += TIME_STEP) TIMES.push(m);
 
@@ -28,12 +16,12 @@ function WindowPicker({ win, onApply, onClear }) {
   const [date, setDate] = useState(ymd(addDays(1))), [from, setFrom] = useState(10 * 60), [to, setTo] = useState(12 * 60);
   if (!open) return (
     <div className="flex flex-wrap items-center gap-2">
-      {win ? <span className="rounded-xl bg-brand text-white font-extrabold px-3 min-h-[40px] text-[15px] inline-flex items-center gap-2 shadow-sm">
-        <CalendarClock size={19} />{T('المتاح يوم', 'Free on')} {fmtDate(win.start)} · {fmtTime(win.start)} – {fmtTime(win.end)}
-        <button type="button" onClick={onClear} aria-label={T('رجوع للمتاح دلوقتي', 'Back to now')} className="w-9 h-9 rounded-lg bg-white/15 hover:bg-white/30 grid place-items-center"><X size={18} /></button>
+      {win ? <span className="rounded-xl bg-brand-50 border border-brand-100 text-brand-700 font-bold px-3 min-h-[44px] inline-flex items-center gap-2">
+        <CalendarClock size={18} />{fmtDate(win.start)} · {fmtTime(win.start)} – {fmtTime(win.end)}
+        <button type="button" onClick={onClear} aria-label={T('رجوع للمتاح دلوقتي', 'Back to now')} className="w-8 h-8 rounded-lg hover:bg-white grid place-items-center"><X size={18} /></button>
       </span> : null}
-      <button type="button" onClick={() => setOpen(true)} className={`min-h-[40px] rounded-xl px-3 font-extrabold inline-flex items-center gap-1.5 text-[15px] ${win ? 'bg-white border-2 border-brand text-brand-700 hover:bg-brand-50' : 'bg-brand text-white shadow-sm hover:bg-brand-700'}`}>
-        <CalendarClock size={18} />{win ? T('غيّر الوقت', 'Change time') : T('شوف المتاح في وقت معيّن', 'See what is free at a certain time')}</button>
+      <button type="button" onClick={() => setOpen(true)} className="min-h-[40px] md:min-h-[44px] rounded-xl px-3 font-bold bg-brand-50 text-brand-800 border-2 border-brand hover:bg-brand-100 inline-flex items-center gap-2 text-[15px] md:text-[17px]">
+        <CalendarClock size={19} />{win ? T('غيّر الوقت', 'Change time') : T('متاح في وقت معيّن؟', 'Free at a certain time?')}</button>
     </div>
   );
   const bad = to <= from;
@@ -69,9 +57,7 @@ function MissingTool({ onContact, query, strong }) {
 
 export default function Catalog({ items, categories, role, cart, win, onWindow, onOrder, onEdit, onDelete, onRestore, onHistory, onContact }) {
   const [q, setQ] = useState(''), [cat, setCat] = useState('all'), [onlyAvail, setOnlyAvail] = useState(false);
-  const [limit, setLimit] = useState(48), [allCats, setAllCats] = useState(false);
-  const counts = useMemo(() => { const m = {}; for (const it of items || []) if (it.is_active !== false) m[it.category] = (m[it.category] || 0) + 1; return m; }, [items]);
-  const total = useMemo(() => Object.values(counts).reduce((a, b) => a + b, 0), [counts]);
+  const [limit, setLimit] = useState(48);
   const inCart = useMemo(() => new Set((cart || []).map((c) => c.id)), [cart]);
   // The search also looks inside an item's lessons: the card then says which lesson matched.
   const found = useMemo(() => {
@@ -94,18 +80,10 @@ export default function Catalog({ items, categories, role, cart, win, onWindow, 
           <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setLimit(48); }} placeholder={T('دوّر بالاسم أو الوصف أو اسم درس…', 'Search by name, description or lesson…')} aria-label={T('بحث', 'Search')}
             className="w-full rounded-xl bg-white border border-line ps-12 pe-4 min-h-[48px] md:min-h-[52px] outline-none focus:border-brand" />
         </div>
-      </div>
-      <div className="mb-3">
-        <div className={`flex flex-wrap gap-1.5 ${allCats ? '' : 'max-h-[76px] overflow-hidden'}`}>
-          {[['all', T('الكل', 'All'), total, 0], ...categories.map((c, i) => [c, c, counts[c] || 0, i])].map(([key, label, n, i]) => {
-            const on = cat === key, [rest, sel] = key === 'all' ? ['bg-white text-brand-800 border-line', 'bg-brand-800 text-white border-brand-800'] : CAT_COLORS[i % CAT_COLORS.length];
-            return <button key={key} type="button" onClick={() => { setCat(key); setLimit(48); }} aria-pressed={on}
-              className={`min-h-[34px] rounded-full border px-3 font-bold text-[14px] inline-flex items-center gap-1.5 transition-colors ${on ? sel : rest + ' hover:brightness-95'}`}>
-              {label}<span className={`text-[12px] font-extrabold rounded-full px-1.5 ${on ? 'bg-white/25' : 'bg-white/70'}`}>{n}</span></button>;
-          })}
-        </div>
-        {categories.length > 6 && <button type="button" onClick={() => setAllCats(!allCats)} className="mt-0.5 min-h-[34px] text-[14px] font-extrabold text-brand-700 inline-flex items-center gap-1">
-          {allCats ? <><ChevronUp size={16} />{T('عرض أقل', 'Show fewer')}</> : <><ChevronDown size={16} />{T(`عرض كل التصنيفات (${categories.length})`, `Show all categories (${categories.length})`)}</>}</button>}
+        <select value={cat} onChange={(e) => { setCat(e.target.value); setLimit(48); }} aria-label={T('التصنيف', 'Category')} className="rounded-xl bg-brand-50 border-2 border-brand text-brand-800 font-extrabold px-4 min-h-[48px] md:min-h-[52px] sm:w-72 outline-none focus:border-gold cursor-pointer">
+          <option value="all">{T('كل التصنيفات', 'All categories')}</option>
+          {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-3 md:mb-5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
