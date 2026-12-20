@@ -67,7 +67,7 @@ export default function App() {
     ...(role === 'coord' ? [['ledger', T('حساب الخدمة', 'Ministry account'), Receipt]] : []),
     ...(user ? [['mine', T('طلباتي', 'My requests'), ClipboardList]] : []),
     ...(role === 'admin' ? [['admin', T('لوحة الإدارة', 'Dashboard'), Shield]] : []),
-    ...(user ? [['contact', 'اتصل بنا', Phone]] : [])]; // Arabic only on purpose
+    ...(user ? [['contact', T('اتصل بنا', 'Contact us'), Phone]] : [])]; // the page itself stays Arabic
   const allowed = [...nav.map((n) => n[0]), ...(user ? ['profile'] : [])];
   const current = allowed.includes(view) ? view : 'catalog';
 
