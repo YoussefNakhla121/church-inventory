@@ -53,6 +53,8 @@ const corsOptions = {
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
+  // the site reads the file name of Excel downloads from this header (cross-origin, so it must be exposed)
+  exposedHeaders: ['Content-Disposition'],
   optionsSuccessStatus: 204,
   maxAge: 86400 
 };

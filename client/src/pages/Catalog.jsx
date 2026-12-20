@@ -28,12 +28,12 @@ function WindowPicker({ win, onApply, onClear }) {
   const [date, setDate] = useState(ymd(addDays(1))), [from, setFrom] = useState(10 * 60), [to, setTo] = useState(12 * 60);
   if (!open) return (
     <div className="flex flex-wrap items-center gap-2">
-      {win ? <span className="rounded-xl bg-brand text-white font-extrabold px-3 min-h-[48px] inline-flex items-center gap-2 shadow-sm">
+      {win ? <span className="rounded-xl bg-brand text-white font-extrabold px-3 min-h-[40px] text-[15px] inline-flex items-center gap-2 shadow-sm">
         <CalendarClock size={19} />{T('المتاح يوم', 'Free on')} {fmtDate(win.start)} · {fmtTime(win.start)} – {fmtTime(win.end)}
         <button type="button" onClick={onClear} aria-label={T('رجوع للمتاح دلوقتي', 'Back to now')} className="w-9 h-9 rounded-lg bg-white/15 hover:bg-white/30 grid place-items-center"><X size={18} /></button>
       </span> : null}
-      <button type="button" onClick={() => setOpen(true)} className={`min-h-[48px] rounded-xl px-4 font-extrabold inline-flex items-center gap-2 text-[16px] md:text-[17px] ${win ? 'bg-white border-2 border-brand text-brand-700 hover:bg-brand-50' : 'bg-brand text-white shadow-sm hover:bg-brand-700'}`}>
-        <CalendarClock size={20} />{win ? T('غيّر الوقت', 'Change time') : T('شوف المتاح في وقت معيّن', 'See what is free at a certain time')}</button>
+      <button type="button" onClick={() => setOpen(true)} className={`min-h-[40px] rounded-xl px-3 font-extrabold inline-flex items-center gap-1.5 text-[15px] ${win ? 'bg-white border-2 border-brand text-brand-700 hover:bg-brand-50' : 'bg-brand text-white shadow-sm hover:bg-brand-700'}`}>
+        <CalendarClock size={18} />{win ? T('غيّر الوقت', 'Change time') : T('شوف المتاح في وقت معيّن', 'See what is free at a certain time')}</button>
     </div>
   );
   const bad = to <= from;
@@ -96,16 +96,16 @@ export default function Catalog({ items, categories, role, cart, win, onWindow, 
         </div>
       </div>
       <div className="mb-3">
-        <div className={`flex flex-wrap gap-1.5 md:gap-2 overflow-hidden ${allCats ? '' : 'max-h-[88px] md:max-h-[92px]'}`}>
+        <div className={`flex gap-1.5 ${allCats ? 'flex-wrap' : 'overflow-x-auto flex-nowrap pb-1 -mx-4 px-4 snap-x'}`}>
           {[['all', T('الكل', 'All'), total, 0], ...categories.map((c, i) => [c, c, counts[c] || 0, i])].map(([key, label, n, i]) => {
             const on = cat === key, [rest, sel] = key === 'all' ? ['bg-white text-brand-800 border-line', 'bg-brand-800 text-white border-brand-800'] : CAT_COLORS[i % CAT_COLORS.length];
             return <button key={key} type="button" onClick={() => { setCat(key); setLimit(48); }} aria-pressed={on}
-              className={`min-h-[40px] md:min-h-[42px] rounded-full border-2 px-3.5 font-bold text-[15px] md:text-[16px] inline-flex items-center gap-1.5 transition-colors ${on ? sel : rest + ' hover:brightness-95'}`}>
-              {label}<span className={`text-[13px] font-extrabold rounded-full px-1.5 ${on ? 'bg-white/25' : 'bg-white/70'}`}>{n}</span></button>;
+              className={`shrink-0 snap-start min-h-[34px] rounded-full border px-3 font-bold text-[14px] inline-flex items-center gap-1.5 transition-colors ${on ? sel : rest + ' hover:brightness-95'}`}>
+              {label}<span className={`text-[12px] font-extrabold rounded-full px-1.5 ${on ? 'bg-white/25' : 'bg-white/70'}`}>{n}</span></button>;
           })}
         </div>
-        {categories.length > 6 && <button type="button" onClick={() => setAllCats(!allCats)} className="mt-1.5 min-h-[40px] font-extrabold text-brand-700 inline-flex items-center gap-1">
-          {allCats ? <><ChevronUp size={18} />{T('عرض أقل', 'Show fewer')}</> : <><ChevronDown size={18} />{T(`عرض كل التصنيفات (${categories.length})`, `Show all categories (${categories.length})`)}</>}</button>}
+        {categories.length > 6 && <button type="button" onClick={() => setAllCats(!allCats)} className="mt-0.5 min-h-[34px] text-[14px] font-extrabold text-brand-700 inline-flex items-center gap-1">
+          {allCats ? <><ChevronUp size={16} />{T('عرض أقل', 'Show fewer')}</> : <><ChevronDown size={16} />{T(`عرض كل التصنيفات (${categories.length})`, `Show all categories (${categories.length})`)}</>}</button>}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-3 md:mb-5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
