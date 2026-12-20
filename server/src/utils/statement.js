@@ -1,7 +1,7 @@
 /**
  * Ministry statement Excel files, in the same layout as the ministry's own sheet:
  *   «كشف الحساب»  – title + amount due  (= total rentals − total payments, as a live formula)
- *   «الإيجارات»   – التاريخ · المناسبة · الصنف · سعر الوحدة · العدد · الإجمالي (formula)
+ *   «الإيجارات»   – التاريخ · الصنف · سعر الوحدة · العدد · الإجمالي (formula)
  *   «المدفوعات»   – التاريخ · المبلغ
  * Dark-blue headers (#1F3864, white bold Arial), Arial body text, right-to-left sheets,
  * dd/mm/yyyy dates and #,##0 numbers, header row frozen.
@@ -38,7 +38,7 @@ const body = (cell, value, { size, fmt, align = 'center', bold = false } = {}) =
 };
 
 /**
- * lines:    [{ date: ISO, occasion, item, unit, qty }]
+ * lines:    [{ date: ISO, item, unit, qty }]
  * payments: [{ paid_on: 'YYYY-MM-DD', amount }]
  */
 async function statementWorkbook({ account, lines, payments }) {
@@ -57,7 +57,7 @@ async function statementWorkbook({ account, lines, payments }) {
   head(sum.getCell('B1'), null, 20);
   body(sum.getCell('A2'), 'المطلوب سداده (جنيه)', { size: 20, align: 'right', bold: true });
   body(sum.getCell('B2'), {
-    formula: `SUM('الإيجارات'!$F$2:$F$${RENT_ROWS})-SUM('المدفوعات'!$B$2:$B$${PAY_ROWS})`,
+    formula: `SUM('الإيجارات'!$E$2:$E$${RENT_ROWS})-SUM('المدفوعات'!$B$2:$B$${PAY_ROWS})`,
     result: rentTotal - payTotal,
   }, { size: 20, fmt: '#,##0;[Red]\\-#,##0', bold: true });
   sum.getRow(1).height = 30;
@@ -65,8 +65,8 @@ async function statementWorkbook({ account, lines, payments }) {
 
   // ── الإيجارات ──────────────────────────────────────────────────────────
   const rent = wb.addWorksheet('الإيجارات', { views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }] });
-  [34.14, 30, 34, 20, 14, 20].forEach((w, i) => { rent.getColumn(i + 1).width = w; });
-  ['التاريخ', 'المناسبة', 'الصنف', 'سعر الوحدة', 'العدد', 'الإجمالي'].forEach((h, i) => head(rent.getCell(1, i + 1), h, 20));
+  [34.14, 34, 20, 14, 20].forEach((w, i) => { rent.getColumn(i + 1).width = w; });
+  ['التاريخ', 'الصنف', 'سعر الوحدة', 'العدد', 'الإجمالي'].forEach((h, i) => head(rent.getCell(1, i + 1), h, 20));
   rent.getRow(1).height = 30;
   const sorted = [...lines].sort((a, b) => new Date(a.date) - new Date(b.date));
   const lastRent = Math.max(RENT_ROWS, sorted.length + 1);
@@ -74,12 +74,11 @@ async function statementWorkbook({ account, lines, payments }) {
     const l = sorted[r - 2];
     const o = { size: 15 };
     body(rent.getCell(r, 1), l ? cairoDay(l.date) : null, { ...o, fmt: 'dd/mm/yyyy' });
-    body(rent.getCell(r, 2), l ? (l.occasion || null) : null, { ...o, align: 'right' });
-    body(rent.getCell(r, 3), l ? l.item : null, { ...o, align: 'right' });
-    body(rent.getCell(r, 4), l ? Number(l.unit || 0) : null, { ...o, fmt: '#,##0' });
-    body(rent.getCell(r, 5), l ? Number(l.qty || 0) : null, { ...o, fmt: '#,##0' });
-    body(rent.getCell(r, 6), {
-      formula: `IF(OR(D${r}="",E${r}=""),"",D${r}*E${r})`,
+    body(rent.getCell(r, 2), l ? l.item : null, { ...o, align: 'right' });
+    body(rent.getCell(r, 3), l ? Number(l.unit || 0) : null, { ...o, fmt: '#,##0' });
+    body(rent.getCell(r, 4), l ? Number(l.qty || 0) : null, { ...o, fmt: '#,##0' });
+    body(rent.getCell(r, 5), {
+      formula: `IF(OR(C${r}="",D${r}=""),"",C${r}*D${r})`,
       result: l ? Number(l.unit || 0) * Number(l.qty || 0) : '',
     }, { ...o, fmt: '#,##0' });
   }

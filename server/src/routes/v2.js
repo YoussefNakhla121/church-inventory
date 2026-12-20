@@ -474,6 +474,8 @@ router.get('/ledger', auth, ah(async (req, res) => {
 
 
 // ── ministry statements (كشف حساب) ───────────────────────────────────────
+const dayKey = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+const dmy = (k) => k.split('-').reverse().join('-');
 const cairoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 const loadPayments = async (account) => {
@@ -507,7 +509,7 @@ const statementData = async (account) => {
       let unit = ri.unit_price != null ? Number(ri.unit_price) : Number(ri.items?.price || 0) * hours;
       // a single-item request: the stored total is the truth
       if (ris.length === 1 && r.total_price != null && ri.quantity_requested) unit = Number(r.total_price) / ri.quantity_requested;
-      lines.push({ date: r.start_time, occasion: (r.notes || '').slice(0, 120), item: ri.items?.name || '', unit, qty: ri.quantity_requested, group: effectiveGradegroup(r) });
+      lines.push({ date: r.start_time, item: ri.items?.name || '', unit, qty: ri.quantity_requested, group: effectiveGradegroup(r) });
     });
   }
   const payments = await loadPayments(account);
@@ -550,7 +552,10 @@ router.get('/statement.xlsx', auth, ah(async (req, res) => {
   const account = await statementAccount(req, res);
   if (!account) return;
   const data = await statementData(account);
-  sendXlsx(res, await statementWorkbook(data), `حساب ${account} ${cairoToday()}.xlsx`);
+  // file name: the ministry and the period it covers (first to last rental day), e.g. «ابتدائي يوم الجمعة من 17-12-2026 إلى 25-12-2026.xlsx»
+  const days = data.lines.map((l) => dayKey(l.date)).sort();
+  const period = days.length ? ` من ${dmy(days[0])} إلى ${dmy(days[days.length - 1])}` : '';
+  sendXlsx(res, await statementWorkbook(data), `${String(account).replace(/[\\/:*?"<>|]/g, ' ').trim()}${period}.xlsx`);
 }));
 
 // ── managers (خدام وسائل الإيضاح) ────────────────────────────────────────────
