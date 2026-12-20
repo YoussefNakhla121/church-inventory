@@ -47,7 +47,7 @@ function ItemsTable({ items, onEdit, onDelete, onRestore, onHistory }) {
   const list = items.filter((it) => showDeleted || it.is_active !== false);
   return <>
     {deleted > 0 && <label className="flex items-center gap-2 font-bold cursor-pointer min-h-[44px] mb-2">
-      <input type="checkbox" checked={showDeleted} onChange={() => setShowDeleted(!showDeleted)} className="w-5 h-5 accent-[#C0602E]" />{T(`اعرض المحذوفة كمان (${deleted})`, `Show deleted too (${deleted})`)}</label>}
+      <input type="checkbox" checked={showDeleted} onChange={() => setShowDeleted(!showDeleted)} className="w-5 h-5 accent-[#0A3F9E]" />{T(`اعرض المحذوفة كمان (${deleted})`, `Show deleted too (${deleted})`)}</label>}
     <div className="bg-white rounded-2xl border border-line overflow-x-auto">
       <table className="w-full text-[16px] min-w-[820px]">
         <thead><tr className="bg-sand text-muted">{[T('الأداة', 'Item'), T('التصنيف', 'Category'), T('المتاح دلوقتي / الكلي', 'Free now / Total'), T('سعر الساعة', 'Price / hour'), ''].map((h, k) => <th key={k} className="text-start p-3 font-bold">{h}</th>)}</tr></thead>

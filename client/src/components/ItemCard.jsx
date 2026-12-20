@@ -62,8 +62,8 @@ export default function ItemCard({ it, role, inCart, windowNow, lessonHit, query
               ? <Btn kind="ok" icon={Undo2} onClick={() => onRestore(it)} className="flex-1 !min-h-[40px] !px-3 text-[15px]">{T('رجّعها', 'Restore')}</Btn>
               : <Btn kind={inCart ? 'dark' : 'primary'} icon={inCart ? Check : locked && windowNow ? Lock : ShoppingBag} onClick={() => onOrder(it)} aria-label={inCart ? T('في طلبك – افتح الطلب', 'In your request – open') : T('أضف لطلبي', 'Add to my request')} className={`flex-1 !min-h-[40px] !px-3 text-[15px] ${iconOnly ? '[&>span:empty]:hidden' : ''}`}>
                 {iconOnly ? '' : inCart ? T('في طلبك ✓', 'In request ✓') : T('أضف لطلبي', 'Add')}</Btn>}
-            {lessonCount > 0 && <button type="button" onClick={() => setLessonsOpen(true)} aria-label={T(`الدروس (${lessonCount})`, `Lessons (${lessonCount})`)} className={icon + ' relative'}>
-              <BookOpen size={19} /><span className="absolute -top-1.5 -end-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand text-white text-[10px] font-extrabold grid place-items-center">{lessonCount}</span></button>}
+            {lessonCount > 0 && <button type="button" onClick={() => setLessonsOpen(true)} aria-label={T(`الدروس (${lessonCount})`, `Lessons (${lessonCount})`)} className={icon.replace('border-line bg-white text-brand-800', 'border-gold bg-gold-50 text-gold-700') + ' relative'}>
+              <BookOpen size={19} /><span className="absolute -top-1.5 -end-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-800 text-white text-[10px] font-extrabold grid place-items-center">{lessonCount}</span></button>}
             {showPrice && <button type="button" onClick={() => onHistory(it)} aria-label={T('سجل الأداة', 'Item history')} className={icon}><History size={19} /></button>}
             {role === 'admin' && !inactive && <>
               <button type="button" onClick={() => onEdit(it)} aria-label={T('تعديل', 'Edit')} className={icon}><Pencil size={19} /></button>
@@ -102,7 +102,7 @@ export default function ItemCard({ it, role, inCart, windowNow, lessonHit, query
             : <Btn kind={inCart ? 'dark' : 'primary'} icon={inCart ? Check : locked && windowNow ? Lock : ShoppingBag} onClick={() => onOrder(it)} className="w-full text-lg">
               {inCart ? T('في طلبك ✓ – افتح الطلب', 'In your request ✓ – open') : T('أضف لطلبي', 'Add to my request')}</Btn>}
           {locked && windowNow && !inactive && !inCart && <p className="text-[13px] text-muted text-center">{T('ممكن تطلبها لوقت تاني', 'You can still request it for another time')}</p>}
-          {lessonCount > 0 && <Btn kind="soft" icon={BookOpen} onClick={() => setLessonsOpen(true)}>{T(`الدروس (${lessonCount})`, `Lessons (${lessonCount})`)}</Btn>}
+          {lessonCount > 0 && <Btn kind="gold" icon={BookOpen} onClick={() => setLessonsOpen(true)}>{T(`الدروس (${lessonCount})`, `Lessons (${lessonCount})`)}</Btn>}
           {showPrice && <Btn kind="ghost" icon={History} onClick={() => onHistory(it)}>{T('سجل الأداة', 'Item history')}</Btn>}
           {role === 'admin' && !inactive && <div className="grid grid-cols-2 gap-2">
             <Btn kind="ghost" icon={Pencil} onClick={() => onEdit(it)}>{T('تعديل', 'Edit')}</Btn>

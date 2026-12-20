@@ -78,7 +78,7 @@ export default function Catalog({ items, categories, role, cart, win, onWindow, 
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-3 md:mb-5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <label className="flex items-center gap-2 font-bold cursor-pointer min-h-[40px] md:min-h-[44px] text-[15px] md:text-[17px]">
-            <input type="checkbox" checked={onlyAvail} onChange={() => setOnlyAvail(!onlyAvail)} className="w-5 h-5 accent-[#C0602E]" />{win ? T('المتاح في الوقت ده بس', 'Free at that time only') : T('المتاح بس', 'Available only')}
+            <input type="checkbox" checked={onlyAvail} onChange={() => setOnlyAvail(!onlyAvail)} className="w-5 h-5 accent-[#0A3F9E]" />{win ? T('المتاح في الوقت ده بس', 'Free at that time only') : T('المتاح بس', 'Available only')}
           </label>
           <WindowPicker win={win} onApply={onWindow} onClear={() => onWindow(null)} />
         </div>
