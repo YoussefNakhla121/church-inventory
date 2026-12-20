@@ -78,6 +78,7 @@ export default function App() {
     onHistory: (it) => setModal({ t: 'hist', it }),
   };
   const openRequest = (o) => setModal({ t: 'req', o });
+  const editRequest = (o) => setModal({ t: 'req', o, edit: true });
   const cartUnits = cart.reduce((s, c) => s + c.qty, 0);
   const Arrow = lang === 'ar' ? ArrowLeft : ArrowRight;
 
@@ -132,7 +133,7 @@ export default function App() {
           : current === 'admin' ? <Admin me={user} items={items} gradegroups={meta.gradegroups} schemaReady={meta.schema_ready} say={say} version={version} onOpen={openRequest}
             onImport={() => setModal({ t: 'import' })} onAdd={() => setModal({ t: 'form' })} onChanged={loadItems} {...handlers} />
           : current === 'ledger' ? <Ledger user={user} say={say} />
-          : current === 'mine' ? <MyRequests user={user} say={say} onChanged={loadItems} onOpen={openRequest} version={version} />
+          : current === 'mine' ? <MyRequests user={user} say={say} onChanged={loadItems} onOpen={openRequest} onEdit={editRequest} version={version} />
           : current === 'contact' ? <Contact say={say} />
           : current === 'profile' ? <Profile user={user} gradegroups={meta.gradegroups} say={say} onSaved={setUser} onLogout={logout} />
           : <Catalog items={items} categories={meta.categories} role={role} cart={cart} win={win} onWindow={setWin} {...handlers} />}
@@ -168,7 +169,7 @@ export default function App() {
       {modal?.t === 'book' && user && <BookingModal cart={cart} setCart={setCart} items={items} user={user} gradegroups={meta.gradegroups}
         onClose={() => setModal(null)} onBooked={changed} onAddMore={() => { setModal(null); setView('catalog'); }}
         onOpenMine={() => { setModal(null); setView('mine'); }} />}
-      {modal?.t === 'req' && user && <RequestModal o={modal.o} me={user} say={say} onClose={() => setModal(null)} onChanged={changed} />}
+      {modal?.t === 'req' && user && <RequestModal o={modal.o} startEditing={!!modal.edit} me={user} say={say} onClose={() => setModal(null)} onChanged={changed} />}
       {modal?.t === 'hist' && <HistoryModal it={modal.it} onClose={() => setModal(null)} />}
       {modal?.t === 'form' && <ItemForm it={modal.it} categories={meta.categories} onClose={() => setModal(null)} onSaved={(m) => { setModal(null); say(m); loadItems(); loadMeta(); }} />}
       {modal?.t === 'import' && <ImportModal onClose={() => setModal(null)} onDone={() => { loadItems(); loadMeta(); }} />}

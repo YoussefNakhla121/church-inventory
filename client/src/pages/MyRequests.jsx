@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { XCircle } from 'lucide-react';
+import { XCircle, Pencil } from 'lucide-react';
 import { T } from '../lib/i18n.js';
 import { api } from '../lib/api.js';
 import { uiRole } from '../lib/format.js';
 import OrderCard from '../components/OrderCard.jsx';
 import { Btn, Spinner, ErrorText } from '../components/ui.jsx';
 
-export default function MyRequests({ user, say, onChanged, onOpen, version }) {
+export default function MyRequests({ user, say, onChanged, onOpen, onEdit, version }) {
   const [list, setList] = useState(null), [err, setErr] = useState(''), [f, setF] = useState('open');
   const load = () => api('/my-requests').then((r) => setList(r.requests)).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, [version]);
@@ -27,6 +27,7 @@ export default function MyRequests({ user, say, onChanged, onOpen, version }) {
       <ErrorText>{err}</ErrorText>
       {!list && !err ? <Spinner /> : shown.length ? shown.map((o) =>
         <OrderCard key={o.id} o={o} showPrice={price} onOpen={onOpen}>
+          {o.status === 'approved' && new Date(o.end) > new Date() && <Btn kind="gold" icon={Pencil} onClick={() => onEdit(o)}>{T('تعديل الطلب', 'Edit request')}</Btn>}
           {o.status === 'approved' && <Btn kind="ghost" icon={XCircle} className="!text-bad" onClick={() => cancel(o)}>{T('إلغاء الطلب', 'Cancel request')}</Btn>}
         </OrderCard>)
         : list && <p className="text-muted text-center py-10">{f === 'open' ? T('مفيش طلبات جارية.', 'No current requests.') : T('مفيش طلبات قديمة.', 'No past requests.')}</p>}

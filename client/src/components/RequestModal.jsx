@@ -81,8 +81,8 @@ function ConditionReports({ o, say }) {
 }
 
 /** Request details: items, times, status, conflict details, actions and the comment thread. */
-export default function RequestModal({ o: initial, me, say, onClose, onChanged }) {
-  const [o, setO] = useState(initial), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [editing, setEditing] = useState(false);
+export default function RequestModal({ o: initial, me, say, onClose, onChanged, startEditing = false }) {
+  const [o, setO] = useState(initial), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [editing, setEditing] = useState(startEditing);
   const role = uiRole(me), admin = role === 'admin', price = role === 'coord' || admin;
   const refresh = () => api(`/requests/${o.id}/view`).then((r) => setO(r.request)).catch(() => {});
   const status = async (next, msg) => {
