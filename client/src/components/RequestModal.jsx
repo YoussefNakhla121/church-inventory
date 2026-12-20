@@ -119,7 +119,7 @@ export default function RequestModal({ o: initial, me, say, onClose, onChanged, 
       </div>}
       <ErrorText>{err}</ErrorText>
       <div className="flex flex-wrap gap-2">
-        {canEdit && !editing && <Btn kind="gold" icon={Pencil} disabled={busy} onClick={() => setEditing(true)}>{admin ? T('تعديل الحساب والكميات', 'Edit account & quantities') : T('تعديل الطلب', 'Edit request')}</Btn>}
+        {canEdit && !editing && <Btn kind="gold" icon={Pencil} disabled={busy} onClick={() => setEditing(true)}>{admin ? T('تعديل الطلب والحساب', 'Edit request & account') : T('تعديل الطلب', 'Edit request')}</Btn>}
         {admin && o.status === 'approved' && <Btn icon={PackageCheck} disabled={busy} onClick={() => status('prepared', T('الطلب اتجهز', 'Marked prepared'))}>{T('اتجهز / اتسلم', 'Mark prepared / handed over')}</Btn>}
         {admin && ['approved', 'prepared'].includes(o.status) && <Btn kind="ok" icon={RotateCcw} disabled={busy} onClick={() => status('completed', T('اترجعت ورجعت للمخزن', 'Returned and restocked'))}>{T('اترجعت (رجّعها للمخزن)', 'Mark returned (restock)')}</Btn>}
         {admin && ['approved', 'prepared'].includes(o.status) && <Btn kind="ghost" icon={XCircle} className="!text-bad" disabled={busy} onClick={() => status('cancelled', T('اتلغى الطلب', 'Request cancelled'))}>{T('إلغاء', 'Cancel')}</Btn>}

@@ -96,7 +96,7 @@ const requestSelect = (sc) => `
   id, requester_id, start_time, end_time, notes, status, gradegroup, total_price,${sc.paid ? ' paid, paid_at,' : ''}
   rejection_reason, rejection_detail, created_at,
   requester:users!requests_requester_id_fkey ( id, full_name, gmail, phone, gradegroup${sc.title ? ', title' : ''} ),
-  request_items ( id, quantity_requested,${sc.orderLessons ? ' lesson_ids,' : ''} items ( id, name,${sc.nameEn ? ' name_en,' : ''} photo_url ) )`;
+  request_items ( id, quantity_requested,${sc.orderLessons ? ' lesson_ids,' : ''}${sc.ideas ? ' ideas,' : ''} items ( id, name,${sc.nameEn ? ' name_en,' : ''} photo_url ) )`;
 
 const needs = async (res, key) => {
   const sc = await schema();
@@ -127,6 +127,7 @@ const shapeRequest = (r, { price, contact, lessons = {} }) => ({
     name_en: ri.items ? ri.items.name_en || toEn(ri.items.name) : null,
     image: photoUrl(ri.items?.photo_url),
     quantity: ri.quantity_requested,
+    ...(contact ? { ideas: ri.ideas ?? null } : {}),
     ...((ri.lesson_ids || []).length ? { lessons: ri.lesson_ids.map((id) => lessons[id]).filter(Boolean) } : {}),
   })),
   user: r.requester ? {
@@ -136,6 +137,7 @@ const shapeRequest = (r, { price, contact, lessons = {} }) => ({
     title: r.requester.title ?? null,
     ...(contact ? { phone: r.requester.phone, email: r.requester.gmail } : {}),
   } : null,
+  ...(contact ? { hours: billableHours(new Date(r.start_time), new Date(r.end_time)) } : {}),
   ...(price ? { fee: Number(r.total_price || 0), paid: r.paid === true, paid_at: r.paid_at || null } : {}),
 });
 
@@ -341,7 +343,14 @@ router.patch('/requests/:id/edit', auth, ah(async (req, res) => {
       if (!isUuid(i?.item_id) || !Number.isInteger(qty) || qty < 1 || qty > 999) return fail(res, 400, 'Invalid item or quantity');
       if (items.some((x) => x.item_id === i.item_id)) return fail(res, 400, 'Duplicate item');
       const lessons = Array.isArray(i.lesson_ids) ? i.lesson_ids.filter(isUuid) : null;
-      items.push({ item_id: i.item_id, quantity: qty, lesson_ids: lessons });
+      let ideas = null;
+      if (i.ideas !== undefined && i.ideas !== null) {
+        if (!manager) return fail(res, 403, 'Only A/V servants can set the ideas');
+        ideas = Number(i.ideas);
+        if (!Number.isInteger(ideas) || ideas < 1 || ideas > 20) return fail(res, 400, 'Invalid ideas');
+        if (!sc.ideas) return fail(res, 409, MIGRATION_MESSAGE + ' (ideas)', { code: 'NEEDS_MIGRATION' });
+      }
+      items.push({ item_id: i.item_id, quantity: qty, lesson_ids: lessons, ideas });
     }
     const { data: out, error } = await supabase.rpc('edit_request_items', {
       p_request_id: r.id,
@@ -363,11 +372,15 @@ router.patch('/requests/:id/edit', auth, ah(async (req, res) => {
     const lines = must(await supabase.from('request_items').select(`id, item_id, quantity_requested${sc.unitPrice ? ', unit_price' : ''}, items ( price )`).eq('request_id', r.id)) || [];
     let total = 0;
     await Promise.all(lines.map(async (l) => {
-      const fresh = Math.round(Number(l.items?.price || 0) * hours * 100) / 100;
-      const unit = l.unit_price != null ? Number(l.unit_price) : fresh;
+      const price = Number(l.items?.price || 0);
+      const ideas = items.find((i) => i.item_id === l.item_id)?.ideas;
+      // «فكرة / فكرتين»: the servant sets the billing units of this line, so it is priced by them
+      const fresh = Math.round(price * (ideas || hours) * 100) / 100;
+      const unit = ideas || l.unit_price == null ? fresh : Number(l.unit_price);
       total += unit * l.quantity_requested;
       const upd = {};
-      if (sc.unitPrice && l.unit_price == null) upd.unit_price = fresh;
+      if (ideas) { upd.ideas = ideas; if (sc.unitPrice) upd.unit_price = fresh; }
+      else if (sc.unitPrice && l.unit_price == null) upd.unit_price = fresh;
       const picked = items.find((i) => i.item_id === l.item_id)?.lesson_ids;
       if (sc.orderLessons && picked) upd.lesson_ids = picked;
       if (Object.keys(upd).length) must(await supabase.from('request_items').update(upd).eq('id', l.id));
