@@ -233,6 +233,34 @@ describe('create request validation', () => {
     expect(response.status).toBe(400);
     expect(response.body).toEqual({ error: 'start_time cannot be in the past' });
   });
+
+  it.each([['yesterday', -1], ['200 days ahead', 200]])(
+    'lets a manager request a start time %s through to the RPC',
+    async (_caseName, days) => {
+      const start = daysFromNow(days);
+      const end = new Date(new Date(start).getTime() + 2 * 60 * 60 * 1000).toISOString();
+
+      const response = await request(app)
+        .post('/api/requests')
+        .set(authHeader('manager'))
+        .send({ ...validRequestBody(), start_time: start, end_time: end, gradegroup: 'G' });
+
+      expect(response.status).toBe(500);
+      expect(supabase.rpc).toHaveBeenCalledWith('create_request', expect.any(Object));
+    }
+  );
+
+  it('rejects a manager request whose end time is not after its start time', async () => {
+    const start = daysFromNow(-1);
+    const response = await request(app)
+      .post('/api/requests')
+      .set(authHeader('manager'))
+      .send({ ...validRequestBody(), start_time: start, end_time: start, gradegroup: 'G' });
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ error: 'end_time must be after start_time' });
+    expect(supabase.rpc).not.toHaveBeenCalled();
+  });
 });
 
 describe('availability validation', () => {

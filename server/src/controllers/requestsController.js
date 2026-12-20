@@ -101,17 +101,19 @@ const createRequest = async (req, res) => {
       return res.status(400).json({ error: 'end_time must be after start_time' });
     }
 
-    // ── Enforce 90-day advance booking rule ───────────────────────────────────
-    const now = new Date();
-    const diffDays = (start - now) / (1000 * 60 * 60 * 24);
-    if (diffDays > MAX_ADVANCE_DAYS) {
-      return res.status(400).json({
-        error: `Reservations can be made at most ${MAX_ADVANCE_DAYS} days in advance`,
-      });
-    }
+    if (req.user.role !== 'manager') {
+      // ── Enforce 90-day advance booking rule ────────────────────────────────
+      const now = new Date();
+      const diffDays = (start - now) / (1000 * 60 * 60 * 24);
+      if (diffDays > MAX_ADVANCE_DAYS) {
+        return res.status(400).json({
+          error: `Reservations can be made at most ${MAX_ADVANCE_DAYS} days in advance`,
+        });
+      }
 
-    if (start < now) {
-      return res.status(400).json({ error: 'start_time cannot be in the past' });
+      if (start < now) {
+        return res.status(400).json({ error: 'start_time cannot be in the past' });
+      }
     }
 
     // ── Call Supabase RPC (handles availability check + insertion atomically) ─

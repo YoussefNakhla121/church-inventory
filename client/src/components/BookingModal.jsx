@@ -34,7 +34,7 @@ export default function BookingModal({ cart, setCart, items, user, gradegroups, 
   // pick-up and return times have no default: the request can't be confirmed until both are chosen
   const hasTimes = from != null && to != null;
   const start = atTime(startDate, from ?? TIME_MIN), end = atTime(endDate < startDate ? startDate : endDate, to ?? TIME_MIN);
-  const tooEarly = hasTimes && start <= new Date(), backwards = hasTimes && end <= start;
+  const tooEarly = role !== 'admin' && hasTimes && start <= new Date(), backwards = hasTimes && end <= start;
   const valid = hasTimes && !tooEarly && !backwards;
   const byId = useMemo(() => new Map((items || []).map((i) => [i.id, i])), [items]);
   const mine = myGroups(user), pickGroup = role === 'admin' || mine.length > 1;
@@ -134,7 +134,13 @@ export default function BookingModal({ cart, setCart, items, user, gradegroups, 
 
         <div>
           <div className="mb-4"><span className="block font-bold mb-2">{T('يوم الاستلام', 'Pick-up day')}</span>
-            <Calendar value={startDate} onChange={(d) => { setStartDate(d); if (endDate < d) setEndDate(d); }} />
+            <Calendar
+              value={startDate}
+              onChange={(d) => { setStartDate(d); if (endDate < d) setEndDate(d); }}
+              min={role === 'admin' ? ymd(addDays(-365)) : undefined}
+              max={role === 'admin' ? ymd(addDays(365)) : undefined}
+              hint={role !== 'admin'}
+            />
           </div>
           <div className="mb-4 grid grid-cols-2 gap-3">
             <label><span className="block font-bold mb-2">{T('ساعة الاستلام', 'Pick-up time')}</span>
@@ -144,7 +150,7 @@ export default function BookingModal({ cart, setCart, items, user, gradegroups, 
             <label><span className="block font-bold mb-2">{T('يوم الرجوع', 'Return day')}</span>
               <select className={inputCls} value={endDate} onChange={(e) => setEndDate(e.target.value)}>
                 {Array.from({ length: 15 }, (_, k) => { const d = new Date(atTime(startDate, 12 * 60)); d.setDate(d.getDate() + k); return ymd(d); })
-                  .filter((d) => d <= ymd(addDays(MAX_DAYS_AHEAD + 14)))
+                  .filter((d) => role === 'admin' || d <= ymd(addDays(MAX_DAYS_AHEAD + 14)))
                   .map((d, k) => <option key={d} value={d}>{k === 0 ? T('نفس اليوم', 'Same day') : fmtDate(d)}</option>)}</select></label>
             <label className="col-span-2"><span className="block font-bold mb-2">{T('ساعة الرجوع', 'Return time')}</span>
               <select className={inputCls + (backwards || to == null ? ' !border-bad' : '')} value={to ?? ''} onChange={(e) => setTo(e.target.value === '' ? null : +e.target.value)}>
