@@ -126,13 +126,13 @@ export default function EditOrder({ o, admin, onCancel, onSaved }) {
         <div className="relative mb-2"><Search size={18} className="absolute top-1/2 -translate-y-1/2 start-3 text-muted" />
           <input className={inputCls + ' !ps-10 !min-h-[48px]'} value={q} onChange={(e) => setQ(e.target.value)} placeholder={T('دوّر على أداة…', 'Search items…')} /></div>
         <p className="text-[14px] text-muted mb-1.5">{T(`${addable.length} أداة`, `${addable.length} items`)}</p>
-        <div className="grid sm:grid-cols-2 gap-1.5 mb-3">
+        <div className="max-h-[22rem] overflow-y-auto overscroll-contain space-y-1.5 mb-3 pe-1">
           {addable.map((c) => <button type="button" key={c.id} onClick={() => add(c)} className="w-full flex items-center gap-2 rounded-xl bg-white border border-line p-2 text-start hover:bg-sand">
             <img src={c.images?.[0] || PLACEHOLDER} alt="" className="w-10 aspect-[4/3] object-cover rounded-lg shrink-0" />
             <span className="flex-1 min-w-0 font-bold text-[15px]">{itemName(c)}</span>
             {holds && <span className="text-[13px] text-ok font-bold shrink-0">{T(`متاح ${c.available}`, `${c.available} free`)}</span>}
             <Plus size={18} className="text-brand shrink-0" /></button>)}
-          {!addable.length && <p className="text-muted text-[15px] sm:col-span-2">{T('مفيش أدوات متاحة تانية بالاسم ده.', 'No other free items match.')}</p>}
+          {!addable.length && <p className="text-muted text-[15px]">{T('مفيش أدوات متاحة تانية بالاسم ده.', 'No other free items match.')}</p>}
         </div></>}
       <ErrorText>{err}</ErrorText>
       <div className="grid grid-cols-2 gap-2">
