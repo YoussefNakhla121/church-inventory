@@ -79,6 +79,50 @@ describe('editing a request after it was placed', () => {
   });
 });
 
+describe('moving a request to another day / time', () => {
+  const body = (a, b) => ({ start_time: future(a), end_time: future(b) });
+  it('lets the requester move it, checks the new window and re-prices the lines that follow the hours', async () => {
+    const rpc = vi.spyOn(supabase, 'rpc').mockResolvedValue({ data: { ok: true }, error: null });
+    const reqQ = [ok(base), ok(base), ok(view)];
+    mockTables(supabase, {
+      users: ok({ id: 'user-1', role: 'requester' }), requests: reqQ,
+      request_items: [ok([{ item_id: A, quantity_requested: 2 }]), ok([{ id: 'l1', item_id: A, quantity_requested: 2, unit_price: 45, ideas: null, items: { price: 45 } }]), ok(null)],
+    });
+    const send = body(30, 31);
+    const res = await request(app).patch('/api/requests/r1/edit').set(authHeader('requester')).send(send);
+    expect(res.status).toBe(200);
+    const args = rpc.mock.calls[0][1];
+    expect(args.p_items).toEqual([{ item_id: A, quantity: 2 }]);
+    expect(args.p_start).toBe(new Date(send.start_time).toISOString());
+    expect(args.p_end).toBe(new Date(send.end_time).toISOString());
+    // 1 hour in the new window: 45 x 1 x 2
+    expect(reqQ[1].update).toHaveBeenCalledWith({ total_price: 90 });
+  });
+
+  it('answers 409 when the new window is not free', async () => {
+    const conflicts = [{ item_id: A, item_name: 'بروجيكتور', requested: 1, total_quantity: 1, available_in_window: 0 }];
+    vi.spyOn(supabase, 'rpc').mockResolvedValue({ data: { ok: false, error: 'conflict', conflicts }, error: null });
+    mockTables(supabase, { users: ok({ id: 'user-1', role: 'requester' }), requests: ok(base), request_items: ok([{ item_id: A, quantity_requested: 1 }]) });
+    const res = await request(app).patch('/api/requests/r1/edit').set(authHeader('requester')).send(body(30, 31));
+    expect(res.status).toBe(409);
+    expect(res.body.conflicts).toEqual(conflicts);
+  });
+
+  it('rejects a past start or an end before the start for the requester, but lets a manager backdate', async () => {
+    mockTables(supabase, { users: ok({ id: 'user-1', role: 'requester' }), requests: ok(base) });
+    expect((await request(app).patch('/api/requests/r1/edit').set(authHeader('requester')).send(body(-3, -1))).status).toBe(400);
+    expect((await request(app).patch('/api/requests/r1/edit').set(authHeader('requester')).send(body(5, 4))).status).toBe(400);
+    expect((await request(app).patch('/api/requests/r1/edit').set(authHeader('requester')).send({ start_time: future(5) })).status).toBe(400);
+    expect((await request(app).patch('/api/requests/r1/edit').set(authHeader('requester')).send(body(24 * 100, 24 * 100 + 1))).status).toBe(400);
+    vi.spyOn(supabase, 'rpc').mockResolvedValue({ data: { ok: true }, error: null });
+    mockTables(supabase, {
+      users: ok({ id: 'user-1', role: 'manager' }), requests: [ok({ ...base, status: 'completed' }), ok(null), ok(view)],
+      request_items: [ok([{ item_id: A, quantity_requested: 1 }]), ok([{ id: 'l1', item_id: A, quantity_requested: 1, unit_price: 45, items: { price: 45 } }]), ok(null)],
+    });
+    expect((await request(app).patch('/api/requests/r1/edit').set(authHeader('manager')).send(body(-30, -29))).status).toBe(200);
+  });
+});
+
 describe('ideas (فكرة / فكرتين) on an order line', () => {
   it('lets an A/V servant set the ideas of a line and prices the line by them', async () => {
     vi.spyOn(supabase, 'rpc').mockResolvedValue({ data: { ok: true }, error: null });
@@ -102,14 +146,14 @@ describe('ideas (فكرة / فكرتين) on an order line', () => {
 describe('contact page and missing tools', () => {
   it('lists A/V servants without the hidden one', async () => {
     mockTables(supabase, { users: ok([
-      { id: 'a', full_name: 'يوسف عادل', phone: '0122', role: 'manager', is_active: true },
+      { id: 'a', full_name: 'يوسف عادل', phone: '0122', role: 'manager', is_active: true, contact_title: 'أمين خدمة وسائل الإيضاح' },
       { id: 'b', full_name: 'بيشوى خالد', phone: '0100', role: 'manager', is_active: true },
       { id: 'c', full_name: 'مخفي', phone: '0111', role: 'manager', is_active: true, contact_hidden: true },
       { id: 'd', full_name: 'ساره كمال', phone: '0127', role: 'manager', is_active: false },
     ]) });
     const res = await request(app).get('/api/contact').set(authHeader('requester'));
     expect(res.status).toBe(200);
-    expect(res.body.servants).toEqual([{ id: 'a', name: 'يوسف عادل', phone: '0122' }]);
+    expect(res.body.servants).toEqual([{ id: 'a', name: 'يوسف عادل', phone: '0122', title: 'أمين خدمة وسائل الإيضاح' }]);
   });
 
   it('needs sign-in for the contact page', async () => {
