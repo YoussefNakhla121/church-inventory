@@ -10,7 +10,7 @@ update public.users
 -- 2) New ministries (listed after the existing ones in the sign-up form).
 insert into public.gradegroup (name, sort_order)
 select v.name, v.ord
-  from (values ('خدمة يوم الاتنين', 100), ('خرجين', 110), ('كورال العائلة المقدسة', 120)) as v(name, ord)
+  from (values ('خدمة يوم الاثنين', 100), ('خرجين', 110), ('كورال ناظر الإله', 120)) as v(name, ord)
  where not exists (select 1 from public.gradegroup g where g.name = v.name);
 
 -- 3) Category renamed.

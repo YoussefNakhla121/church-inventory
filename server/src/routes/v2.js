@@ -61,7 +61,8 @@ const isManager = (u) => !!u && u.role === 'manager';
 
 const publicUser = (u) => u && ({
   id: u.id, full_name: u.full_name, gmail: u.gmail, phone: u.phone, role: u.role,
-  gradegroup: u.gradegroup, gradegroups: ministriesOf(u), title: u.title ?? null, is_coordinator: u.is_coordinator === true, created_at: u.created_at,
+  gradegroup: u.gradegroup, gradegroups: ministriesOf(u), title: u.title ?? null, is_coordinator: u.is_coordinator === true,
+  coordinator_groups: Array.isArray(u.coordinator_groups) ? u.coordinator_groups : [], created_at: u.created_at,
 });
 
 /** Every ministry the person serves in (the first is the main one). */
@@ -189,6 +190,12 @@ const loadAccounts = async () => {
   return map;
 };
 const accountOf = (map, g) => (g ? map.get(g) || g : null);
+/** The accounts a coordinator looks after: the ministries the admin chose, else their main one. */
+const coordAccounts = (me, accounts) => {
+  const chosen = Array.isArray(me?.coordinator_groups) ? me.coordinator_groups.filter(Boolean) : [];
+  const groups = chosen.length ? chosen : [me?.gradegroup];
+  return [...new Set(groups.filter(Boolean).map((g) => accountOf(accounts, g)))];
+};
 
 // ── health / meta ────────────────────────────────────────────────────────────
 // A daily Vercel cron hits this so the free Supabase project never pauses for inactivity.
@@ -293,13 +300,126 @@ router.get('/requests/:id/view', auth, ah(async (req, res) => {
   res.json({ request: shapeRequest(r, { price: canSeePrice(me), contact: isManager(me), lessons: await lessonMapFor(r ? [r] : []) }) });
 }));
 
+// ── edit a request after it was placed ─────────────────────────────────────
+// Requester: add / remove items and change quantities of their own request until it ends.
+// A/V servant: the same on any request, plus the account (ministry) it is billed to; this also
+// works after the request is completed, to correct the quantities that were really taken (billing).
+// Added or raised items go through the same availability rule as booking (30-minute buffer,
+// the request itself excluded) inside the edit_request_items database function.
+const isUuid = (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v || ''));
+
+router.patch('/requests/:id/edit', auth, ah(async (req, res) => {
+  const me = await loadMe(req);
+  if (!me) return fail(res, 401, 'Authorization token required');
+  const sc = await schema();
+  const r = must(await supabase.from('requests').select('id, requester_id, start_time, end_time, status, gradegroup').eq('id', req.params.id).maybeSingle());
+  const manager = isManager(me);
+  if (!r || (!manager && r.requester_id !== me.id)) return fail(res, 404, 'Request not found');
+  if (manager ? !BILLABLE.includes(r.status) : r.status !== 'approved') {
+    return fail(res, 409, manager ? 'الطلب ده مينفعش يتعدل في حالته دي' : 'الطلب مينفعش يتعدل دلوقتي. كلّم خدام وسائل الإيضاح.');
+  }
+  if (!manager && new Date(r.end_time) <= new Date()) return fail(res, 409, 'الطلب خلص ومينفعش يتعدل');
+
+  const b = req.body || {};
+  if (b.items === undefined && b.gradegroup === undefined) return fail(res, 400, 'Nothing to update');
+
+  let account;
+  if (b.gradegroup !== undefined) {
+    if (!manager) return fail(res, 403, 'Only A/V servants can change the account');
+    account = String(b.gradegroup || '').trim();
+    if (!account) return fail(res, 400, 'Ministry is required');
+    const known = must(await supabase.from('gradegroup').select('name').eq('name', account).maybeSingle());
+    if (!known) return fail(res, 400, 'Unknown ministry');
+  }
+
+  let items = null;
+  if (b.items !== undefined) {
+    if (!Array.isArray(b.items) || !b.items.length) return fail(res, 400, 'لازم يفضل في الطلب أداة واحدة على الأقل');
+    items = [];
+    for (const i of b.items) {
+      const qty = Number(i?.quantity);
+      if (!isUuid(i?.item_id) || !Number.isInteger(qty) || qty < 1 || qty > 999) return fail(res, 400, 'Invalid item or quantity');
+      if (items.some((x) => x.item_id === i.item_id)) return fail(res, 400, 'Duplicate item');
+      const lessons = Array.isArray(i.lesson_ids) ? i.lesson_ids.filter(isUuid) : null;
+      items.push({ item_id: i.item_id, quantity: qty, lesson_ids: lessons });
+    }
+    const { data: out, error } = await supabase.rpc('edit_request_items', {
+      p_request_id: r.id,
+      p_items: items.map((i) => ({ item_id: i.item_id, quantity: i.quantity })),
+      p_check: true,
+    });
+    if (error) throw error;
+    if (!out?.ok) {
+      if (out?.error === 'conflict') return fail(res, 409, 'مفيش كمية كفاية من بعض الأدوات في وقت الطلب ده', { conflicts: out.conflicts || [] });
+      return fail(res, 400, out?.error || 'Could not edit the request');
+    }
+  }
+
+  // price per line: keep the stored unit price of lines that were already there, price the new ones now
+  const patch = {};
+  if (account) patch.gradegroup = account;
+  if (items) {
+    const hours = billableHours(new Date(r.start_time), new Date(r.end_time));
+    const lines = must(await supabase.from('request_items').select(`id, item_id, quantity_requested${sc.unitPrice ? ', unit_price' : ''}, items ( price )`).eq('request_id', r.id)) || [];
+    let total = 0;
+    await Promise.all(lines.map(async (l) => {
+      const fresh = Math.round(Number(l.items?.price || 0) * hours * 100) / 100;
+      const unit = l.unit_price != null ? Number(l.unit_price) : fresh;
+      total += unit * l.quantity_requested;
+      const upd = {};
+      if (sc.unitPrice && l.unit_price == null) upd.unit_price = fresh;
+      const picked = items.find((i) => i.item_id === l.item_id)?.lesson_ids;
+      if (sc.orderLessons && picked) upd.lesson_ids = picked;
+      if (Object.keys(upd).length) must(await supabase.from('request_items').update(upd).eq('id', l.id));
+    }));
+    patch.total_price = Math.round(total * 100) / 100;
+  }
+  if (Object.keys(patch).length) must(await supabase.from('requests').update(patch).eq('id', r.id));
+  invalidateAvailability();
+
+  const cols = requestSelect(sc);
+  const out = must(await supabase.from('requests').select(cols).eq('id', r.id).maybeSingle());
+  res.json({ request: shapeRequest(out, { price: canSeePrice(me), contact: manager, lessons: await lessonMapFor(out ? [out] : []) }) });
+}));
+
+// ── contact page and requests for tools that do not exist yet ───────────────
+router.get('/contact', auth, ah(async (_req, res) => {
+  const sc = await schema();
+  const rows = must(await supabase.from('users').select(`id, full_name, phone${sc.title ? ', title' : ''}${sc.contactHidden ? ', contact_hidden' : ''}, is_active, role`).eq('role', 'manager').order('created_at', { ascending: true })) || [];
+  const servants = rows
+    .filter((u) => u.is_active !== false && u.contact_hidden !== true && !(u.full_name || '').startsWith('بيشوى خالد'))
+    .map((u) => ({ id: u.id, name: userLabel(u), phone: u.phone || '' }));
+  res.json({ servants });
+}));
+
+router.post('/tool-requests', auth, ah(async (req, res) => {
+  const me = await loadMe(req);
+  if (!me) return fail(res, 401, 'Authorization token required');
+  if (!(await needs(res, 'toolRequests'))) return;
+  const name = String(req.body?.name || '').trim().slice(0, 200);
+  const notes = String(req.body?.notes || '').trim().slice(0, 1000) || null;
+  if (!name) return fail(res, 400, 'اكتب اسم الوسيلة');
+  let photo_path = null;
+  if (req.body?.photo) {
+    const m = /^data:(image\/(jpeg|png|webp));base64,(.+)$/.exec(String(req.body.photo));
+    if (!m) return fail(res, 400, 'Photo must be JPG, PNG or WEBP');
+    const buf = Buffer.from(m[3], 'base64');
+    if (buf.length > MAX_UPLOAD_BYTES) return fail(res, 400, 'Image exceeds the 1 MB file size limit');
+    photo_path = await uploadToStorage(buf, `tool-requests/${uuidv4()}.${m[2] === 'jpeg' ? 'jpg' : m[2]}`, m[1]);
+  }
+  const row = must(await supabase.from('tool_requests').insert({ requester_id: me.id, name, notes, photo_path }).select('id').single());
+  res.status(201).json({ ok: true, id: row.id });
+}));
+
 // Coordinator: everything billed to their ministry (grade group).
 router.get('/ledger', auth, ah(async (req, res) => {
   const me = await loadMe(req);
   if (!me?.is_coordinator) return fail(res, 403, 'Access denied: coordinators only');
-  if (!me.gradegroup) return res.json({ account: null, requests: [] });
   const accounts = await loadAccounts();
-  const account = accountOf(accounts, me.gradegroup);
+  const mine = coordAccounts(me, accounts);
+  if (!mine.length) return res.json({ account: null, accounts: [], requests: [] });
+  const wanted = String(req.query.account || '').trim();
+  const account = mine.includes(wanted) ? wanted : mine[0];
   const cols = requestSelect(await schema());
   const rows = must(await supabase.from('requests').select(cols).in('status', BILLABLE)
     .order('start_time', { ascending: false }).limit(2000));
@@ -307,6 +427,7 @@ router.get('/ledger', auth, ah(async (req, res) => {
   const lessons = await lessonMapFor(mineRows);
   res.json({
     account,
+    accounts: mine,
     payments: await loadPayments(account),
     balance: await (async () => { const b = (await accountBooks()).get(account); return b ? { rentals: round2(b.rentals), paid: round2(b.paid), due: b.due } : { rentals: 0, paid: 0, due: 0 }; })(),
     groups: [...new Set([account, ...[...accounts].filter(([, a]) => a === account).map(([g]) => g)])],
@@ -368,7 +489,12 @@ const statementAccount = async (req, res) => {
     return a;
   }
   if (!me.is_coordinator) { fail(res, 403, 'Access denied: coordinators only'); return null; }
-  return accountOf(await loadAccounts(), me.gradegroup);
+  const mine = coordAccounts(me, await loadAccounts());
+  const wanted = String(req.query.account || '').trim();
+  // another ministry's name is ignored: a coordinator only ever sees their own accounts
+  const account = mine.includes(wanted) ? wanted : mine[0];
+  if (!account) { fail(res, 404, 'No ministry'); return null; }
+  return account;
 };
 
 const sendXlsx = (res, buf, name) => {
@@ -592,13 +718,13 @@ admin.get('/billing', ah(async (_req, res) => {
   const sc = await schema();
   const [books, coords, accounts] = await Promise.all([
     accountBooks(),
-    sc.coord ? supabase.from('users').select(`id, full_name, gradegroup${sc.title ? ', title' : ''}`).eq('is_coordinator', true).then(must) : [],
+    sc.coord ? supabase.from('users').select(`id, full_name, gradegroup${sc.coordGroups ? ', coordinator_groups' : ''}${sc.title ? ', title' : ''}`).eq('is_coordinator', true).then(must) : [],
     loadAccounts(),
   ]);
   const billing = [...books.values()].filter((b) => b.due > 0)
     .map((b) => ({
       ministry: b.account, due: b.due, count: b.unpaid.length, rentals: round2(b.rentals), paid: round2(b.paid),
-      coordinators: (coords || []).filter((c) => accountOf(accounts, c.gradegroup) === b.account).map(userLabel),
+      coordinators: (coords || []).filter((c) => coordAccounts(c, accounts).includes(b.account)).map(userLabel),
     }))
     .sort((a, b) => b.due - a.due);
   res.json({ billing });
@@ -659,6 +785,28 @@ admin.delete('/payments/:id', ah(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// Tool requests sent from the contact page.
+admin.get('/tool-requests', ah(async (_req, res) => {
+  if (!(await needs(res, 'toolRequests'))) return;
+  const sc = await schema();
+  const rows = must(await supabase.from('tool_requests')
+    .select(`id, name, notes, photo_path, status, created_at, requester:users!tool_requests_requester_id_fkey ( id, full_name, phone, gradegroup${sc.title ? ', title' : ''} )`)
+    .order('created_at', { ascending: false }).limit(300)) || [];
+  res.json({ requests: rows.map((t) => ({
+    id: t.id, name: t.name, notes: t.notes || '', status: t.status, created_at: t.created_at,
+    photo: t.photo_path ? photoUrl(t.photo_path) : null,
+    user: t.requester ? { id: t.requester.id, label: userLabel(t.requester), phone: t.requester.phone || '', ministry: t.requester.gradegroup || '' } : null,
+  })) });
+}));
+
+admin.patch('/tool-requests/:id', ah(async (req, res) => {
+  if (!(await needs(res, 'toolRequests'))) return;
+  const status = req.body?.status;
+  if (!['open', 'done'].includes(status)) return fail(res, 400, 'Invalid status');
+  must(await supabase.from('tool_requests').update({ status }).eq('id', req.params.id));
+  res.json({ ok: true });
+}));
+
 // Users: role (servant / coordinator / manager), grade group, title, password reset, new accounts.
 admin.get('/users', ah(async (_req, res) => {
   const rows = must(await supabase.from('users').select('*').order('created_at', { ascending: false }));
@@ -685,8 +833,16 @@ admin.patch('/users/:id', ah(async (req, res) => {
     if ((await schema()).userGroups) p.gradegroups = list;
   }
   if (b.title !== undefined) p.title = [0, 1].includes(b.title) ? b.title : null;
-  if (!Object.keys(p).length) return fail(res, 400, 'Nothing to update');
   const sc = await schema();
+  // which ministries a coordinator looks after (cleared when the person is no longer a coordinator)
+  if (b.coordinator_groups !== undefined || (p.is_coordinator === false && sc.coordGroups)) {
+    const list = p.is_coordinator === false || !Array.isArray(b.coordinator_groups) ? []
+      : [...new Set(b.coordinator_groups.map((g) => String(g || '').trim()).filter(Boolean))];
+    if (!sc.coordGroups) {
+      if (list.length) return fail(res, 409, MIGRATION_MESSAGE + ' (coordinator ministries)', { code: 'NEEDS_MIGRATION' });
+    } else p.coordinator_groups = list;
+  }
+  if (!Object.keys(p).length) return fail(res, 400, 'Nothing to update');
   if (p.is_coordinator !== undefined && !sc.coord) {
     if (p.is_coordinator) return fail(res, 409, MIGRATION_MESSAGE + ' (coordinators)', { code: 'NEEDS_MIGRATION' });
     delete p.is_coordinator;

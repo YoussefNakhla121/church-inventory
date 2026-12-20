@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Send, PackageCheck, RotateCcw, XCircle, ClipboardCheck, Phone, Mail, AlertTriangle, Check } from 'lucide-react';
+import { Send, PackageCheck, RotateCcw, XCircle, ClipboardCheck, Phone, Mail, AlertTriangle, Check, Pencil } from 'lucide-react';
 import { T } from '../lib/i18n.js';
 import { api } from '../lib/api.js';
 import { fmtDate, fmtTime, fmtShort, itemName, uiRole } from '../lib/format.js';
 import OrderCard from './OrderCard.jsx';
+import EditOrder from './EditOrder.jsx';
 import { Modal, Btn, Spinner, ErrorText, inputCls, statusLabel } from './ui.jsx';
 
 const CONDITIONS = [['good', 'سليمة', 'Good', 'bg-green-50 text-ok border-green-200'], ['damaged', 'فيها تلف', 'Damaged', 'bg-amber-50 text-amber-800 border-amber-200'], ['missing', 'ناقصة / ضايعة', 'Missing', 'bg-red-50 text-bad border-red-200']];
@@ -81,7 +82,7 @@ function ConditionReports({ o, say }) {
 
 /** Request details: items, times, status, conflict details, actions and the comment thread. */
 export default function RequestModal({ o: initial, me, say, onClose, onChanged }) {
-  const [o, setO] = useState(initial), [busy, setBusy] = useState(false), [err, setErr] = useState('');
+  const [o, setO] = useState(initial), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [editing, setEditing] = useState(false);
   const role = uiRole(me), admin = role === 'admin', price = role === 'coord' || admin;
   const refresh = () => api(`/requests/${o.id}/view`).then((r) => setO(r.request)).catch(() => {});
   const status = async (next, msg) => {
@@ -100,9 +101,13 @@ export default function RequestModal({ o: initial, me, say, onClose, onChanged }
     setBusy(false);
   };
   const mine = o.user?.id === me.id;
+  // the requester can change their own order until it is prepared or over; A/V servants can also fix it afterwards (billing)
+  const canEdit = admin ? ['approved', 'prepared', 'completed'].includes(o.status) : mine && o.status === 'approved' && new Date(o.end) > new Date();
   return (
     <Modal wide title={T('تفاصيل الطلب', 'Request details')} onClose={onClose}>
-      <OrderCard o={o} showPrice={price} />
+      {editing
+        ? <EditOrder o={o} admin={admin} onCancel={() => setEditing(false)} onSaved={(r) => { setO(r); setEditing(false); say(T('اتعدّل الطلب', 'Request updated')); onChanged(); }} />
+        : <OrderCard o={o} showPrice={price} />}
       {admin && o.user && <div className="flex flex-wrap gap-2 mb-3">
         {o.user.phone && <a href={`tel:${o.user.phone}`} className="min-h-[44px] rounded-xl px-3 font-bold bg-sand border border-line inline-flex items-center gap-2" dir="ltr"><Phone size={18} />{o.user.phone}</a>}
         {o.user.email && <a href={`mailto:${o.user.email}`} className="min-h-[44px] rounded-xl px-3 font-bold bg-sand border border-line inline-flex items-center gap-2" dir="ltr"><Mail size={18} />{o.user.email}</a>}
@@ -114,6 +119,7 @@ export default function RequestModal({ o: initial, me, say, onClose, onChanged }
       </div>}
       <ErrorText>{err}</ErrorText>
       <div className="flex flex-wrap gap-2">
+        {canEdit && !editing && <Btn kind="gold" icon={Pencil} disabled={busy} onClick={() => setEditing(true)}>{admin ? T('تعديل الحساب والكميات', 'Edit account & quantities') : T('تعديل الطلب', 'Edit request')}</Btn>}
         {admin && o.status === 'approved' && <Btn icon={PackageCheck} disabled={busy} onClick={() => status('prepared', T('الطلب اتجهز', 'Marked prepared'))}>{T('اتجهز / اتسلم', 'Mark prepared / handed over')}</Btn>}
         {admin && ['approved', 'prepared'].includes(o.status) && <Btn kind="ok" icon={RotateCcw} disabled={busy} onClick={() => status('completed', T('اترجعت ورجعت للمخزن', 'Returned and restocked'))}>{T('اترجعت (رجّعها للمخزن)', 'Mark returned (restock)')}</Btn>}
         {admin && ['approved', 'prepared'].includes(o.status) && <Btn kind="ghost" icon={XCircle} className="!text-bad" disabled={busy} onClick={() => status('cancelled', T('اتلغى الطلب', 'Request cancelled'))}>{T('إلغاء', 'Cancel')}</Btn>}

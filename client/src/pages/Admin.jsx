@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Plus, FileSpreadsheet, ClipboardList, Package, Receipt, Users, RotateCcw, XCircle, History, Pencil, Trash2, Check, KeyRound, PackageCheck, Undo2, UserPlus, UserX, Download, Wallet, FileSpreadsheet as FileXls } from 'lucide-react';
+import { Plus, FileSpreadsheet, ClipboardList, Package, Receipt, Users, RotateCcw, XCircle, History, Pencil, Trash2, Check, KeyRound, PackageCheck, Undo2, UserPlus, UserX, Download, Wallet, FileSpreadsheet as FileXls, MessageCircle, Phone } from 'lucide-react';
 import { T, L } from '../lib/i18n.js';
 import { api, download } from '../lib/api.js';
-import { money, itemName, uName, ROLE_LBL, uiRole, ymd, groupLabel, accountOf, fmtShort } from '../lib/format.js';
+import { money, itemName, uName, ROLE_LBL, uiRole, ymd, groupLabel, accountOf, fmtShort, myGroups } from '../lib/format.js';
 import { TITLES } from '../lib/text.js';
 import { PLACEHOLDER } from '../lib/placeholder.js';
 import OrderCard from '../components/OrderCard.jsx';
@@ -231,6 +231,21 @@ function NewAccount({ gradegroups, onClose, onDone }) {
   );
 }
 
+/** For a servant in several ministries who is a coordinator: which of them he looks after (his accounts). */
+function CoordGroups({ u, onChange }) {
+  const all = myGroups(u);
+  const chosen = (u.coordinator_groups || []).length ? u.coordinator_groups.filter((g) => all.includes(g)) : [u.gradegroup];
+  const toggle = (g) => {
+    const next = chosen.includes(g) ? chosen.filter((x) => x !== g) : [...chosen, g];
+    if (next.length) onChange(all.filter((x) => next.includes(x)));
+  };
+  return <div className="mt-2 rounded-xl bg-gold-50 border border-gold p-2 min-w-[210px]">
+    <p className="text-[13px] font-bold text-gold-700 mb-1">{T('أمين خدمة لـ:', 'Coordinator of:')}</p>
+    {all.map((g) => <label key={g} className="flex items-center gap-2 min-h-[36px] cursor-pointer text-[14px] font-bold">
+      <input type="checkbox" checked={chosen.includes(g)} onChange={() => toggle(g)} className="w-5 h-5 accent-[#0A3F9E]" />{g}</label>)}
+  </div>;
+}
+
 function UsersTable({ me, say, gradegroups }) {
   const [users, setUsers] = useState(null), [pw, setPw] = useState(null), [add, setAdd] = useState(false), [del, setDel] = useState(null), [busy, setBusy] = useState(false);
   const load = () => api('/admin/users').then((r) => setUsers(r.users)).catch((e) => say(e.message, 'warn'));
@@ -263,7 +278,8 @@ function UsersTable({ me, say, gradegroups }) {
             <td className="p-3"><select className={sel} value={u.title ?? ''} onChange={(e) => patch(u, { title: e.target.value === '' ? null : +e.target.value })}><option value="">—</option>{TITLES.map((t, i) => <option key={i} value={i}>{L(t)}</option>)}</select></td>
             <td className="p-3"><select className={sel} value={u.gradegroup ?? ''} onChange={(e) => patch(u, { gradegroup: e.target.value || null })}><option value="">—</option>
               {[...new Set([...gradegroups, ...(u.gradegroup ? [u.gradegroup] : [])])].map((g) => <option key={g} value={g}>{groupLabel(g)}</option>)}</select>
-              {(u.gradegroups || []).filter((g) => g !== u.gradegroup).length > 0 && <span className="block text-[13px] text-muted mt-1">{T('وكمان:', 'Also:')} {(u.gradegroups || []).filter((g) => g !== u.gradegroup).join('، ')}</span>}</td>
+              {(u.gradegroups || []).filter((g) => g !== u.gradegroup).length > 0 && <span className="block text-[13px] text-muted mt-1">{T('وكمان:', 'Also:')} {(u.gradegroups || []).filter((g) => g !== u.gradegroup).join('، ')}</span>}
+              {uiRole(u) === 'coord' && myGroups(u).length > 1 && <CoordGroups u={u} onChange={(list) => patch(u, { coordinator_groups: list })} />}</td>
             <td className="p-3"><select className={sel} value={uiRole(u)} disabled={u.id === me.id} onChange={(e) => patch(u, { role: e.target.value })}>{Object.keys(ROLE_LBL).map((r) => <option key={r} value={r}>{L(ROLE_LBL[r])}</option>)}</select></td>
             <td className="p-3"><div className="flex gap-2 justify-end items-center">
               {u.role === 'manager' && <span className="text-[13px] text-muted font-bold whitespace-nowrap">{T('حساب محمي', 'Protected')}</span>}
@@ -290,11 +306,41 @@ function UsersTable({ me, say, gradegroups }) {
   </>;
 }
 
+function ToolRequests({ say }) {
+  const [list, setList] = useState(null), [open, setOpen] = useState(true);
+  const load = () => api('/admin/tool-requests').then((r) => setList(r.requests)).catch((e) => say(e.message, 'warn'));
+  useEffect(() => { load(); }, []);
+  const mark = async (t, status) => {
+    try { await api(`/admin/tool-requests/${t.id}`, { method: 'PATCH', body: { status } }); setList((l) => l.map((x) => (x.id === t.id ? { ...x, status } : x))); }
+    catch (e) { say(e.message, 'warn'); }
+  };
+  if (!list) return <Spinner />;
+  const shownList = list.filter((t) => open ? t.status === 'open' : t.status === 'done');
+  return <>
+    <div className="flex gap-2 mb-4">{[[true, T('جديدة', 'New')], [false, T('اتعملت', 'Done')]].map(([k, l]) =>
+      <button key={String(k)} onClick={() => setOpen(k)} className={`shrink-0 min-h-[44px] rounded-full px-4 font-bold border-2 ${open === k ? 'bg-brand-800 border-brand-800 text-white' : 'bg-white border-line'}`}>{l} ({list.filter((t) => (t.status === 'open') === k).length})</button>)}</div>
+    {shownList.length ? <div className="grid md:grid-cols-2 gap-3">{shownList.map((t) =>
+      <div key={t.id} className="rounded-2xl bg-white border border-line p-4 flex gap-3">
+        {t.photo && <a href={t.photo} target="_blank" rel="noreferrer" className="shrink-0"><img src={t.photo} alt="" className="w-24 h-24 rounded-xl object-cover border border-line" /></a>}
+        <div className="flex-1 min-w-0">
+          <p className="font-extrabold text-lg leading-snug">{t.name}</p>
+          {t.notes && <p className="text-[15px] whitespace-pre-wrap">{t.notes}</p>}
+          <p className="text-[14px] text-muted mt-1"><bdi>{t.user?.label}</bdi>{t.user?.ministry ? ' · ' + t.user.ministry : ''} · {fmtShort(t.created_at)}</p>
+          <div className="flex flex-wrap gap-2 mt-2">
+            {t.user?.phone && <a href={`tel:${t.user.phone}`} dir="ltr" className="min-h-[40px] rounded-xl px-3 font-bold bg-sand border border-line inline-flex items-center gap-2"><Phone size={16} />{t.user.phone}</a>}
+            {t.status === 'open' ? <Btn kind="ok" icon={Check} className="!min-h-[40px]" onClick={() => mark(t, 'done')}>{T('تم', 'Done')}</Btn>
+              : <Btn kind="soft" icon={Undo2} className="!min-h-[40px]" onClick={() => mark(t, 'open')}>{T('رجّعها جديدة', 'Reopen')}</Btn>}
+          </div>
+        </div>
+      </div>)}</div> : <p className="text-muted">{T('مفيش طلبات هنا.', 'Nothing here.')}</p>}
+  </>;
+}
+
 export default function Admin({ me, items, gradegroups, schemaReady, say, onAdd, onEdit, onDelete, onRestore, onImport, onHistory, onChanged, onOpen, version }) {
   const [tab, setTab] = useState('orders');
   const [payVersion, setPayVersion] = useState(0);
   const tabs = [['orders', T('الطلبات', 'Bookings'), ClipboardList], ['items', T('الأدوات', 'Items'), Package], ['billing', T('حسابات الخدمات', 'Ministry accounts'), Receipt],
-    ['payments', T('المدفوعات', 'Payments'), Wallet], ['users', T('المستخدمين', 'Users'), Users]];
+    ['payments', T('المدفوعات', 'Payments'), Wallet], ['tools', T('وسائل مطلوبة', 'Tool requests'), MessageCircle], ['users', T('المستخدمين', 'Users'), Users]];
   const activeCount = (items || []).filter((it) => it.is_active !== false).length;
   return (
     <section className="max-w-[1240px] mx-auto px-4 py-6">
@@ -313,6 +359,7 @@ export default function Admin({ me, items, gradegroups, schemaReady, say, onAdd,
       {tab === 'items' && <ItemsTable items={items} onEdit={onEdit} onDelete={onDelete} onRestore={onRestore} onHistory={onHistory} />}
       {tab === 'billing' && <Billing say={say} onPaid={() => setPayVersion((v) => v + 1)} />}
       {tab === 'payments' && <Payments say={say} gradegroups={gradegroups} version={payVersion} onChanged={() => setPayVersion((v) => v + 1)} />}
+      {tab === 'tools' && <ToolRequests say={say} />}
       {tab === 'users' && <UsersTable me={me} say={say} gradegroups={gradegroups} />}
     </section>
   );

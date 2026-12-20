@@ -8,8 +8,10 @@ import { Btn, Status, Spinner, ErrorText, statusLabel } from '../components/ui.j
 
 /** Coordinator tab: everything the ministry (grade group) requested, what is due, Excel download. */
 export default function Ledger({ user, say }) {
-  const [all, setAll] = useState(null), [balance, setBalance] = useState(null), [account, setAccount] = useState(null), [payments, setPayments] = useState([]), [err, setErr] = useState(''), [f, setF] = useState('all'), [busy, setBusy] = useState(false);
-  useEffect(() => { api('/ledger').then((r) => { setAll(r.requests); setAccount(r.account); setPayments(r.payments || []); setBalance(r.balance || null); }).catch((e) => setErr(e.message)); }, []);
+  const [all, setAll] = useState(null), [balance, setBalance] = useState(null), [account, setAccount] = useState(null), [accounts, setAccounts] = useState([]), [payments, setPayments] = useState([]), [err, setErr] = useState(''), [f, setF] = useState('all'), [busy, setBusy] = useState(false);
+  const load = (acc) => api('/ledger', { params: { account: acc } }).then((r) => { setAll(r.requests); setAccount(r.account); setAccounts(r.accounts || []); setPayments(r.payments || []); setBalance(r.balance || null); setErr(''); }).catch((e) => setErr(e.message));
+  useEffect(() => { load(); }, []);
+  const switchTo = (a) => { setAll(null); load(a); };
   if (err) return <section className="max-w-[1240px] mx-auto px-4 py-6"><ErrorText>{err}</ErrorText></section>;
   if (!all) return <Spinner />;
   const list = all.filter((o) => f === 'all' || (f === 'due' ? !o.paid : o.paid));
@@ -24,7 +26,7 @@ export default function Ledger({ user, say }) {
   // كشف الحساب in the ministry's Excel layout: rentals, payments and the amount due.
   const xlsx = async () => {
     setBusy(true);
-    try { await download('/statement.xlsx'); }
+    try { await download('/statement.xlsx', { params: { account } }); }
     catch (e) { say(e.message || T('مقدرناش نجهّز الملف، جرّب تاني', 'Could not prepare the file'), 'warn'); }
     setBusy(false);
   };
@@ -42,6 +44,8 @@ export default function Ledger({ user, say }) {
           <Btn kind="ghost" icon={Copy} disabled={!list.length} onClick={copy}>{T('نسخ الجدول', 'Copy table')}</Btn>
         </div>
       </div>
+      {accounts.length > 1 && <div className="flex gap-2 mb-4 overflow-x-auto" role="tablist" aria-label={T('الخدمات', 'Ministries')}>{accounts.map((a) =>
+        <button key={a} role="tab" aria-selected={a === account} onClick={() => a !== account && switchTo(a)} className={`shrink-0 min-h-[44px] rounded-full px-4 font-bold border-2 ${a === account ? 'bg-brand-800 border-brand-800 text-white' : 'bg-white border-line'}`}>{a}</button>)}</div>}
       <div className="grid grid-cols-3 gap-3 mb-5">
         {[[T('المطلوب سداده', 'Due'), money(Math.max(0, due)), 'text-amber-700'], [T('تم سداده', 'Paid'), money(paid), 'text-ok'], [T('عدد الطلبات', 'Requests'), all.length, 'text-ink']].map(([l, v, c]) =>
           <div key={l} className="rounded-2xl bg-white border border-line p-3 sm:p-4"><p className="text-[14px] text-muted">{l}</p><p className={`text-xl sm:text-3xl font-extrabold ${c}`}>{v}</p></div>)}
