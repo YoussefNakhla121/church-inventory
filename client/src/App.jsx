@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { LayoutGrid, ClipboardList, Receipt, Shield, LogIn, LogOut, User, Trash2, ShoppingBag, ArrowLeft, ArrowRight } from 'lucide-react';
+import { LayoutGrid, ClipboardList, Receipt, Shield, Phone, LogIn, LogOut, User, Trash2, ShoppingBag, ArrowLeft, ArrowRight } from 'lucide-react';
 import { LANG, setLANG, T, L } from './lib/i18n.js';
 import { api, getToken, setToken } from './lib/api.js';
 import { uName, minName, itemName, ROLE_LBL, uiRole, setAccounts } from './lib/format.js';
@@ -8,6 +8,7 @@ import MyRequests from './pages/MyRequests.jsx';
 import Ledger from './pages/Ledger.jsx';
 import Admin from './pages/Admin.jsx';
 import Profile from './pages/Profile.jsx';
+import Contact from './pages/Contact.jsx';
 import AuthModal from './components/AuthModal.jsx';
 import BookingModal from './components/BookingModal.jsx';
 import RequestModal from './components/RequestModal.jsx';
@@ -16,7 +17,7 @@ import ItemForm from './components/ItemForm.jsx';
 import ImportModal from './components/ImportModal.jsx';
 import { Modal, Btn, Toast, Spinner } from './components/ui.jsx';
 
-const VIEWS = ['catalog', 'mine', 'ledger', 'admin', 'profile'];
+const VIEWS = ['catalog', 'mine', 'ledger', 'admin', 'contact', 'profile'];
 const viewFromHash = () => { const h = location.hash.slice(1); return VIEWS.includes(h) ? h : 'catalog'; };
 const CART_KEY = 'wsa2l_cart';
 const readCart = () => { try { const c = JSON.parse(localStorage.getItem(CART_KEY) || '[]'); return Array.isArray(c) ? c.filter((x) => x && x.id && x.qty > 0) : []; } catch { return []; } };
@@ -64,7 +65,8 @@ export default function App() {
   const nav = [['catalog', T('الأدوات', 'Items'), LayoutGrid],
     ...(role === 'coord' ? [['ledger', T('حساب الخدمة', 'Ministry account'), Receipt]] : []),
     ...(user ? [['mine', T('طلباتي', 'My requests'), ClipboardList]] : []),
-    ...(role === 'admin' ? [['admin', T('لوحة الإدارة', 'Dashboard'), Shield]] : [])];
+    ...(role === 'admin' ? [['admin', T('لوحة الإدارة', 'Dashboard'), Shield]] : []),
+    ...(user ? [['contact', 'اتصل بنا', Phone]] : [])]; // Arabic only on purpose
   const allowed = [...nav.map((n) => n[0]), ...(user ? ['profile'] : [])];
   const current = allowed.includes(view) ? view : 'catalog';
 
@@ -131,6 +133,7 @@ export default function App() {
             onImport={() => setModal({ t: 'import' })} onAdd={() => setModal({ t: 'form' })} onChanged={loadItems} {...handlers} />
           : current === 'ledger' ? <Ledger user={user} say={say} />
           : current === 'mine' ? <MyRequests user={user} say={say} onChanged={loadItems} onOpen={openRequest} version={version} />
+          : current === 'contact' ? <Contact say={say} />
           : current === 'profile' ? <Profile user={user} gradegroups={meta.gradegroups} say={say} onSaved={setUser} onLogout={logout} />
           : <Catalog items={items} categories={meta.categories} role={role} cart={cart} win={win} onWindow={setWin} {...handlers} />}
       </main>
