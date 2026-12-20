@@ -79,6 +79,26 @@ describe('editing a request after it was placed', () => {
   });
 });
 
+describe('ideas (فكرة / فكرتين) on an order line', () => {
+  it('lets an A/V servant set the ideas of a line and prices the line by them', async () => {
+    vi.spyOn(supabase, 'rpc').mockResolvedValue({ data: { ok: true }, error: null });
+    const lineQ = ok([{ id: 'l1', item_id: A, quantity_requested: 2, unit_price: 45, items: { price: 45 } }]);
+    const reqQ = [ok(base), ok(base), ok(view)];
+    mockTables(supabase, { users: ok({ id: 'user-1', role: 'manager' }), requests: reqQ, request_items: [lineQ, ok(null), ok(null)] });
+    const res = await request(app).patch('/api/requests/r1/edit').set(authHeader('manager')).send({ items: [{ item_id: A, quantity: 2, ideas: 2 }] });
+    expect(res.status).toBe(200);
+    // 45 per hour x 2 ideas x 2 pieces = 180
+    expect(reqQ[1].update).toHaveBeenCalledWith({ total_price: 180 });
+  });
+
+  it('refuses ideas from a normal servant and rejects silly values', async () => {
+    mockTables(supabase, { users: ok({ id: 'user-1', role: 'requester' }), requests: ok(base) });
+    expect((await request(app).patch('/api/requests/r1/edit').set(authHeader('requester')).send({ items: [{ item_id: A, quantity: 1, ideas: 2 }] })).status).toBe(403);
+    mockTables(supabase, { users: ok({ id: 'user-1', role: 'manager' }), requests: ok(base) });
+    expect((await request(app).patch('/api/requests/r1/edit').set(authHeader('manager')).send({ items: [{ item_id: A, quantity: 1, ideas: 0 }] })).status).toBe(400);
+  });
+});
+
 describe('contact page and missing tools', () => {
   it('lists A/V servants without the hidden one', async () => {
     mockTables(supabase, { users: ok([
