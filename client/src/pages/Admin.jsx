@@ -6,6 +6,7 @@ import { money, itemName, uName, ROLE_LBL, uiRole, ymd, groupLabel, accountOf, f
 import { TITLES } from '../lib/text.js';
 import { PLACEHOLDER } from '../lib/placeholder.js';
 import OrderCard from '../components/OrderCard.jsx';
+import QuickEdit from '../components/QuickEdit.jsx';
 import { Btn, Modal, Field, ErrorText, Spinner, inputCls } from '../components/ui.jsx';
 import PasswordInput from '../components/PasswordInput.jsx';
 
@@ -17,8 +18,8 @@ const STATUS_TABS = [
 /** Requests that touch the chosen day (pick-up, return or anything in between). */
 const shown = (list, day) => (!day ? list : list.filter((o) => ymd(new Date(o.start)) <= day && ymd(new Date(o.end)) >= day));
 
-function Requests({ say, onChanged, onOpen, version }) {
-  const [status, setStatus] = useState('active'), [list, setList] = useState(null), [day, setDay] = useState('');
+function Requests({ say, onChanged, onOpen, version, gradegroups }) {
+  const [status, setStatus] = useState('active'), [list, setList] = useState(null), [day, setDay] = useState(''), [editing, setEditing] = useState(null);
   const load = () => { setList(null); api('/admin/requests', { params: { status } }).then((r) => setList(r.requests)).catch((e) => say(e.message, 'warn')); };
   useEffect(load, [status, version]);
   const act = async (o, next, msg) => {
@@ -33,9 +34,12 @@ function Requests({ say, onChanged, onOpen, version }) {
       {day && <Btn kind="soft" className="!min-h-[44px]" onClick={() => setDay('')}>{T('كل الأيام', 'All days')}</Btn>}</label>
     {!list ? <Spinner /> : shown(list, day).length ? <div className="grid lg:grid-cols-2 gap-x-4">{shown(list, day).map((o) =>
       <OrderCard key={o.id} o={o} showPrice onOpen={onOpen}>
-        {o.status === 'approved' && <Btn icon={PackageCheck} onClick={() => act(o, 'prepared', T('الطلب اتجهز', 'Marked prepared'))}>{T('اتجهز / اتسلم', 'Prepared')}</Btn>}
-        {['approved', 'prepared'].includes(o.status) && <Btn kind="ok" icon={RotateCcw} onClick={() => act(o, 'completed', T('اترجعت ورجعت للمخزن', 'Returned and restocked'))}>{T('اترجعت', 'Returned')}</Btn>}
-        {['approved', 'prepared'].includes(o.status) && <Btn kind="ghost" icon={XCircle} className="!text-bad" onClick={() => act(o, 'cancelled', T('اتلغى الطلب', 'Request cancelled'))}>{T('إلغاء', 'Cancel')}</Btn>}
+        {['approved', 'prepared', 'completed'].includes(o.status) && editing !== o.id && <Btn kind="gold" icon={Pencil} onClick={() => setEditing(o.id)}>{T('الكميات والحساب', 'Quantities & account')}</Btn>}
+        {editing === o.id && <QuickEdit o={o} gradegroups={gradegroups} onCancel={() => setEditing(null)}
+          onSaved={(r) => { setList((l) => l.map((x) => (x.id === o.id ? r : x))); setEditing(null); say(T('اتعدّل الطلب', 'Request updated')); onChanged(); }} />}
+        {editing !== o.id && o.status === 'approved' && <Btn icon={PackageCheck} onClick={() => act(o, 'prepared', T('الطلب اتجهز', 'Marked prepared'))}>{T('اتجهز / اتسلم', 'Prepared')}</Btn>}
+        {editing !== o.id && ['approved', 'prepared'].includes(o.status) && <Btn kind="ok" icon={RotateCcw} onClick={() => act(o, 'completed', T('اترجعت ورجعت للمخزن', 'Returned and restocked'))}>{T('اترجعت', 'Returned')}</Btn>}
+        {editing !== o.id && ['approved', 'prepared'].includes(o.status) && <Btn kind="ghost" icon={XCircle} className="!text-bad" onClick={() => act(o, 'cancelled', T('اتلغى الطلب', 'Request cancelled'))}>{T('إلغاء', 'Cancel')}</Btn>}
       </OrderCard>)}</div> : <p className="text-muted">{T('مفيش طلبات هنا.', 'Nothing here.')}</p>}
   </>;
 }
@@ -355,7 +359,7 @@ export default function Admin({ me, items, gradegroups, schemaReady, say, onAdd,
       </div>}
       <div className="flex gap-2 overflow-x-auto pb-2 mb-4">{tabs.map(([k, l, Ic]) =>
         <button key={k} onClick={() => setTab(k)} className={`shrink-0 min-h-[48px] rounded-xl px-4 font-bold flex items-center gap-2 border-2 ${tab === k ? 'bg-brand-800 text-white border-brand-800' : 'bg-white border-line'}`}><Ic size={20} />{l}{k === 'items' && items && <span className={`rounded-full px-2 text-sm ${tab === k ? 'bg-white/20' : 'bg-sand'}`}>{activeCount}</span>}</button>)}</div>
-      {tab === 'orders' && <Requests say={say} onChanged={onChanged} onOpen={onOpen} version={version} />}
+      {tab === 'orders' && <Requests say={say} onChanged={onChanged} onOpen={onOpen} version={version} gradegroups={gradegroups} />}
       {tab === 'items' && <ItemsTable items={items} onEdit={onEdit} onDelete={onDelete} onRestore={onRestore} onHistory={onHistory} />}
       {tab === 'billing' && <Billing say={say} onPaid={() => setPayVersion((v) => v + 1)} />}
       {tab === 'payments' && <Payments say={say} gradegroups={gradegroups} version={payVersion} onChanged={() => setPayVersion((v) => v + 1)} />}
