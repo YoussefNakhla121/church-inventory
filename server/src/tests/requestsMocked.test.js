@@ -45,6 +45,67 @@ describe('mocked requests API', () => {
     expect(requests.update).toHaveBeenCalledWith({ total_price: 60 });
   });
 
+  it.each([['yesterday', -1], ['200 days ahead', 200]])(
+    'creates a manager request with a start time %s',
+    async (_caseName, days) => {
+      const rpc = vi.spyOn(supabase, 'rpc').mockResolvedValue({ data: { success: true, request_id: 'r1' }, error: null });
+      mockTables(supabase, {
+        items: fakeQuery({ data: [{ id: 'i1', price: 10 }], error: null }),
+        requests: fakeQuery({ data: null, error: null }),
+        request_items: fakeQuery({ data: [], error: null }),
+      });
+      const start = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+      const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
+
+      const response = await request(app).post('/api/requests').set(authHeader('manager')).send({
+        ...requestBody,
+        start_time: start.toISOString(),
+        end_time: end.toISOString(),
+        gradegroup: 'G',
+      });
+
+      expect(response.status).toBe(201);
+      expect(rpc).toHaveBeenCalledWith('create_request', expect.objectContaining({
+        p_start_time: start.toISOString(),
+        p_end_time: end.toISOString(),
+        p_gradegroup: 'G',
+      }));
+    }
+  );
+
+  it.each([['yesterday', -1], ['200 days ahead', 200]])(
+    'rejects a requester start time %s without calling the RPC',
+    async (_caseName, days) => {
+      const rpc = vi.spyOn(supabase, 'rpc');
+      const start = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+      const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
+
+      const response = await request(app).post('/api/requests').set(authHeader()).send({
+        ...requestBody,
+        start_time: start.toISOString(),
+        end_time: end.toISOString(),
+      });
+
+      expect(response.status).toBe(400);
+      expect(rpc).not.toHaveBeenCalled();
+    }
+  );
+
+  it('rejects a manager request whose end time is not after its start time', async () => {
+    const rpc = vi.spyOn(supabase, 'rpc');
+    const start = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const response = await request(app).post('/api/requests').set(authHeader('manager')).send({
+      ...requestBody,
+      start_time: start,
+      end_time: start,
+      gradegroup: 'G',
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ error: 'end_time must be after start_time' });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   // The lesson picked for the felt board / lantern is saved on that request line.
   it('saves the lessons picked for an item', async () => {
     const rpc = vi.spyOn(supabase, 'rpc').mockResolvedValue({ data: { success: true, request_id: 'r1' }, error: null });
