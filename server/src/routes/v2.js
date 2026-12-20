@@ -323,7 +323,20 @@ router.patch('/requests/:id/edit', auth, ah(async (req, res) => {
   if (!manager && new Date(r.end_time) <= new Date()) return fail(res, 409, 'الطلب خلص ومينفعش يتعدل');
 
   const b = req.body || {};
-  if (b.items === undefined && b.gradegroup === undefined) return fail(res, 400, 'Nothing to update');
+  if (b.items === undefined && b.gradegroup === undefined && b.start_time === undefined && b.end_time === undefined) return fail(res, 400, 'Nothing to update');
+
+  // a new day / time: both ends are sent together
+  let newStart = null, newEnd = null, timeChanged = false;
+  if (b.start_time !== undefined || b.end_time !== undefined) {
+    newStart = new Date(b.start_time); newEnd = new Date(b.end_time);
+    if (isNaN(newStart) || isNaN(newEnd)) return fail(res, 400, 'Invalid date format for start_time or end_time');
+    if (newEnd <= newStart) return fail(res, 400, 'وقت الرجوع لازم يكون بعد وقت الاستلام');
+    if (!manager) {
+      if (newStart < new Date() && newStart.getTime() !== new Date(r.start_time).getTime()) return fail(res, 400, 'وقت الاستلام عدّى، اختار وقت جاي');
+      if ((newStart - new Date()) / 86400000 > 90) return fail(res, 400, 'الحجز بيتم قبلها بـ 90 يوم على الأكتر');
+    }
+    timeChanged = newStart.getTime() !== new Date(r.start_time).getTime() || newEnd.getTime() !== new Date(r.end_time).getTime();
+  }
 
   let account;
   if (b.gradegroup !== undefined) {
@@ -335,6 +348,12 @@ router.patch('/requests/:id/edit', auth, ah(async (req, res) => {
   }
 
   let items = null;
+  if (b.items === undefined && timeChanged) {
+    // only the time moved: the same lines are checked again in the new window
+    const cur = must(await supabase.from('request_items').select('item_id, quantity_requested').eq('request_id', r.id)) || [];
+    if (!cur.length) return fail(res, 400, 'لازم يفضل في الطلب أداة واحدة على الأقل');
+    items = cur.map((l) => ({ item_id: l.item_id, quantity: l.quantity_requested, lesson_ids: null, ideas: null }));
+  }
   if (b.items !== undefined) {
     if (!Array.isArray(b.items) || !b.items.length) return fail(res, 400, 'لازم يفضل في الطلب أداة واحدة على الأقل');
     items = [];
@@ -352,10 +371,13 @@ router.patch('/requests/:id/edit', auth, ah(async (req, res) => {
       }
       items.push({ item_id: i.item_id, quantity: qty, lesson_ids: lessons, ideas });
     }
+  }
+  if (items) {
     const { data: out, error } = await supabase.rpc('edit_request_items', {
       p_request_id: r.id,
       p_items: items.map((i) => ({ item_id: i.item_id, quantity: i.quantity })),
       p_check: true,
+      ...(timeChanged ? { p_start: newStart.toISOString(), p_end: newEnd.toISOString() } : {}),
     });
     if (error) throw error;
     if (!out?.ok) {
@@ -368,19 +390,21 @@ router.patch('/requests/:id/edit', auth, ah(async (req, res) => {
   const patch = {};
   if (account) patch.gradegroup = account;
   if (items) {
-    const hours = billableHours(new Date(r.start_time), new Date(r.end_time));
-    const lines = must(await supabase.from('request_items').select(`id, item_id, quantity_requested${sc.unitPrice ? ', unit_price' : ''}, items ( price )`).eq('request_id', r.id)) || [];
+    const hours = billableHours(timeChanged ? newStart : new Date(r.start_time), timeChanged ? newEnd : new Date(r.end_time));
+    const lines = must(await supabase.from('request_items').select(`id, item_id, quantity_requested${sc.unitPrice ? ', unit_price' : ''}${sc.ideas ? ', ideas' : ''}, items ( price )`).eq('request_id', r.id)) || [];
     let total = 0;
     await Promise.all(lines.map(async (l) => {
       const price = Number(l.items?.price || 0);
       const ideas = items.find((i) => i.item_id === l.item_id)?.ideas;
       // «فكرة / فكرتين»: the servant sets the billing units of this line, so it is priced by them
-      const fresh = Math.round(price * (ideas || hours) * 100) / 100;
-      const unit = ideas || l.unit_price == null ? fresh : Number(l.unit_price);
+      // (a line that already had ideas keeps them when the time moves; the others follow the new hours)
+      const fresh = Math.round(price * (ideas || l.ideas || hours) * 100) / 100;
+      const reprice = ideas || l.unit_price == null || (timeChanged && !l.ideas);
+      const unit = reprice ? fresh : Number(l.unit_price);
       total += unit * l.quantity_requested;
       const upd = {};
-      if (ideas) { upd.ideas = ideas; if (sc.unitPrice) upd.unit_price = fresh; }
-      else if (sc.unitPrice && l.unit_price == null) upd.unit_price = fresh;
+      if (ideas) upd.ideas = ideas;
+      if (reprice && sc.unitPrice) upd.unit_price = fresh;
       const picked = items.find((i) => i.item_id === l.item_id)?.lesson_ids;
       if (sc.orderLessons && picked) upd.lesson_ids = picked;
       if (Object.keys(upd).length) must(await supabase.from('request_items').update(upd).eq('id', l.id));
@@ -398,10 +422,10 @@ router.patch('/requests/:id/edit', auth, ah(async (req, res) => {
 // ── contact page and requests for tools that do not exist yet ───────────────
 router.get('/contact', auth, ah(async (_req, res) => {
   const sc = await schema();
-  const rows = must(await supabase.from('users').select(`id, full_name, phone${sc.title ? ', title' : ''}${sc.contactHidden ? ', contact_hidden' : ''}, is_active, role`).eq('role', 'manager').order('created_at', { ascending: true })) || [];
+  const rows = must(await supabase.from('users').select(`id, full_name, phone${sc.title ? ', title' : ''}${sc.contactHidden ? ', contact_hidden' : ''}${sc.contactTitle ? ', contact_title' : ''}, is_active, role`).eq('role', 'manager').order('created_at', { ascending: true })) || [];
   const servants = rows
     .filter((u) => u.is_active !== false && u.contact_hidden !== true && !(u.full_name || '').startsWith('بيشوى خالد'))
-    .map((u) => ({ id: u.id, name: userLabel(u), phone: u.phone || '' }));
+    .map((u) => ({ id: u.id, name: userLabel(u), phone: u.phone || '', title: u.contact_title || '' }));
   res.json({ servants });
 }));
 

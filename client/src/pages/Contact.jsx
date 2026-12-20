@@ -50,7 +50,7 @@ export default function Contact({ say, draft, onDraftUsed }) {
             <span className="w-12 h-12 rounded-full bg-brand-50 text-brand grid place-items-center shrink-0"><Phone size={22} /></span>
             <div className="flex-1 min-w-0">
               <p className="font-extrabold text-[17px] leading-snug"><bdi>{s.name}</bdi></p>
-              <p className="text-[14px] text-muted">خادم وسائل الإيضاح</p>
+              <p className="text-[14px] text-muted">{s.title || 'خادم وسائل الإيضاح'}</p>
               <a href={`tel:${s.phone}`} dir="ltr" className="inline-block text-start font-bold text-brand-800 mt-0.5">{s.phone}</a>
             </div>
             <a href={`tel:${s.phone}`} aria-label={`اتصل بـ ${s.name}`} className="min-h-[44px] rounded-xl px-3 bg-brand text-white font-bold inline-flex items-center gap-1.5 shrink-0"><Phone size={18} />اتصل</a>
