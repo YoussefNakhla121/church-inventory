@@ -96,11 +96,11 @@ export default function Catalog({ items, categories, role, cart, win, onWindow, 
         </div>
       </div>
       <div className="mb-3">
-        <div className={`flex gap-1.5 ${allCats ? 'flex-wrap' : 'overflow-x-auto flex-nowrap pb-1 -mx-4 px-4 snap-x'}`}>
+        <div className={`flex flex-wrap gap-1.5 ${allCats ? '' : 'max-h-[76px] overflow-hidden'}`}>
           {[['all', T('الكل', 'All'), total, 0], ...categories.map((c, i) => [c, c, counts[c] || 0, i])].map(([key, label, n, i]) => {
             const on = cat === key, [rest, sel] = key === 'all' ? ['bg-white text-brand-800 border-line', 'bg-brand-800 text-white border-brand-800'] : CAT_COLORS[i % CAT_COLORS.length];
             return <button key={key} type="button" onClick={() => { setCat(key); setLimit(48); }} aria-pressed={on}
-              className={`shrink-0 snap-start min-h-[34px] rounded-full border px-3 font-bold text-[14px] inline-flex items-center gap-1.5 transition-colors ${on ? sel : rest + ' hover:brightness-95'}`}>
+              className={`min-h-[34px] rounded-full border px-3 font-bold text-[14px] inline-flex items-center gap-1.5 transition-colors ${on ? sel : rest + ' hover:brightness-95'}`}>
               {label}<span className={`text-[12px] font-extrabold rounded-full px-1.5 ${on ? 'bg-white/25' : 'bg-white/70'}`}>{n}</span></button>;
           })}
         </div>
