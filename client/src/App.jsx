@@ -29,6 +29,7 @@ export default function App() {
   const [win, setWin] = useState(null), [cart, setCartState] = useState(readCart), [version, setVersion] = useState(0);
   const [view, setViewState] = useState(viewFromHash), [modal, setModal] = useState(null), [toast, setToast] = useState(null);
   const tRef = useRef();
+  const [toolDraft, setToolDraft] = useState(null); // opens the contact page on the missing-tool form
   const role = uiRole(user);
 
   useEffect(() => { document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'; }, [lang]);
@@ -134,9 +135,9 @@ export default function App() {
             onImport={() => setModal({ t: 'import' })} onAdd={() => setModal({ t: 'form' })} onChanged={loadItems} {...handlers} />
           : current === 'ledger' ? <Ledger user={user} say={say} />
           : current === 'mine' ? <MyRequests user={user} say={say} onChanged={loadItems} onOpen={openRequest} onEdit={editRequest} version={version} />
-          : current === 'contact' ? <Contact say={say} />
+          : current === 'contact' ? <Contact say={say} draft={toolDraft} onDraftUsed={() => setToolDraft(null)} />
           : current === 'profile' ? <Profile user={user} gradegroups={meta.gradegroups} say={say} onSaved={setUser} onLogout={logout} />
-          : <Catalog items={items} categories={meta.categories} role={role} cart={cart} win={win} onWindow={setWin} {...handlers} />}
+          : <Catalog items={items} categories={meta.categories} role={role} cart={cart} win={win} onWindow={setWin} onContact={(q) => { setToolDraft({ name: q || '' }); setView('contact'); }} {...handlers} />}
       </main>
 
       {user && cart.length > 0 && !modal && <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:sticky md:bottom-0 z-30 px-3 pb-2 md:px-4 md:pb-4 pointer-events-none">

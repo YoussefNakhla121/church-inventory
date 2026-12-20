@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Search, CalendarClock, X, Check } from 'lucide-react';
+import { Search, CalendarClock, X, Check, PackagePlus } from 'lucide-react';
 import { T } from '../lib/i18n.js';
 import { norm, TIME_MIN, TIME_MAX, TIME_STEP } from '../lib/text.js';
 import { ymd, addDays, atTime, fmtDate, fmtTime } from '../lib/format.js';
@@ -45,7 +45,17 @@ function WindowPicker({ win, onApply, onClear }) {
   );
 }
 
-export default function Catalog({ items, categories, role, cart, win, onWindow, onOrder, onEdit, onDelete, onRestore, onHistory }) {
+/** Signed-in servants: can't find the tool they need → straight to the request form on the contact page. */
+function MissingTool({ onContact, query, strong }) {
+  return <div className={`rounded-2xl border-2 border-gold bg-gold-50 p-4 flex flex-wrap items-center gap-3 ${strong ? '' : 'mt-8'}`}>
+    <span className="w-11 h-11 rounded-full bg-gold text-brand-800 grid place-items-center shrink-0"><PackagePlus size={22} /></span>
+    <div className="flex-1 min-w-[200px]"><p className="font-extrabold text-lg leading-snug">{T('مش لاقي الأداة اللي محتاجها؟', "Can't find the tool you need?")}</p>
+      <p className="text-[15px] text-muted">{T('اكتب اسمها وابعت صورة لها لو معاك، وخدام وسائل الإيضاح هيشوفوا الطلب.', 'Tell us its name (and send a photo) and the A/V servants will see it.')}</p></div>
+    <button type="button" onClick={() => onContact(query)} className="min-h-[48px] rounded-xl px-5 bg-gold text-brand-800 font-extrabold hover:brightness-95 inline-flex items-center gap-2"><PackagePlus size={19} />{T('اطلب أداة جديدة', 'Request a tool')}</button>
+  </div>;
+}
+
+export default function Catalog({ items, categories, role, cart, win, onWindow, onOrder, onEdit, onDelete, onRestore, onHistory, onContact }) {
   const [q, setQ] = useState(''), [cat, setCat] = useState('all'), [onlyAvail, setOnlyAvail] = useState(false);
   const [limit, setLimit] = useState(48);
   const inCart = useMemo(() => new Set((cart || []).map((c) => c.id)), [cart]);
@@ -90,7 +100,8 @@ export default function Catalog({ items, categories, role, cart, win, onWindow, 
             onOrder={onOrder} onEdit={onEdit} onDelete={onDelete} onRestore={onRestore} onHistory={onHistory} />)}
         </div>
         {shown.length > limit && <div className="text-center mt-6"><button onClick={() => setLimit(limit + 48)} className="min-h-[48px] rounded-xl px-6 font-bold bg-white border-2 border-line hover:bg-sand">{T(`عرض أكتر (${shown.length - limit} كمان)`, `Show more (${shown.length - limit} more)`)}</button></div>}
-      </> : <div className="text-center py-16 text-muted"><Search size={40} className="mx-auto mb-2" /><p className="text-lg font-bold">{T('مفيش نتايج', 'No results')}</p></div>}
+        {role !== 'guest' && <MissingTool onContact={onContact} />}
+      </> : <div className="text-center py-16 text-muted"><Search size={40} className="mx-auto mb-2" /><p className="text-lg font-bold mb-5">{T('مفيش نتايج', 'No results')}</p>{role !== 'guest' && <div className="max-w-xl mx-auto text-start"><MissingTool strong onContact={onContact} query={q} /></div>}</div>}
     </section>
   );
 }

@@ -5,10 +5,18 @@ import { compressToDataUrl } from '../lib/image.js';
 import { Btn, ErrorText, Spinner, inputCls } from '../components/ui.jsx';
 
 /** «اتصل بنا» — Arabic only: the A/V servants' phones and a form to ask for a tool that is not in the catalogue. */
-export default function Contact({ say }) {
+export default function Contact({ say, draft, onDraftUsed }) {
   const [list, setList] = useState(null), [err, setErr] = useState('');
   const [name, setName] = useState(''), [notes, setNotes] = useState(''), [photo, setPhoto] = useState(null), [busy, setBusy] = useState(false), [sent, setSent] = useState(false), [ferr, setFerr] = useState('');
-  const file = useRef();
+  const file = useRef(), formRef = useRef();
+  // arriving from «اطلب أداة جديدة» in the catalogue: go straight to the form, with what was searched
+  useEffect(() => {
+    if (!draft) return;
+    if (draft.name) setName(draft.name);
+    setSent(false);
+    setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 250);
+    onDraftUsed?.();
+  }, [draft]);
   useEffect(() => { api('/contact').then((r) => setList(r.servants)).catch((e) => setErr(e.message)); }, []);
 
   const pick = async (e) => {
@@ -33,6 +41,8 @@ export default function Contact({ say }) {
     <section dir="rtl" lang="ar" className="max-w-[760px] mx-auto px-4 py-6">
       <h2 className="text-2xl font-extrabold mb-1">اتصل بنا</h2>
       <p className="text-muted mb-5">لو عندك سؤال عن طلب أو أداة، كلّم حد من خدام وسائل الإيضاح.</p>
+      <button type="button" onClick={() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+        className="w-full mb-4 min-h-[52px] rounded-2xl bg-gold-50 border-2 border-gold text-gold-700 font-extrabold inline-flex items-center justify-center gap-2"><MessageCircle size={20} />محتاج وسيلة مش موجودة في الموقع؟ اطلبها من هنا</button>
       <ErrorText>{err}</ErrorText>
       {!list && !err ? <Spinner /> : <div className="grid sm:grid-cols-2 gap-3 mb-8">
         {(list || []).map((s) => (
@@ -48,8 +58,8 @@ export default function Contact({ say }) {
         {list && !list.length && <p className="text-muted">مفيش أرقام متاحة دلوقتي.</p>}
       </div>}
 
-      <div className="rounded-2xl bg-white border-2 border-line p-4 sm:p-5">
-        <h3 className="text-xl font-extrabold mb-1 flex items-center gap-2"><MessageCircle className="text-brand" />محتاج وسيلة مش موجودة؟</h3>
+      <div ref={formRef} className="rounded-2xl bg-gold-50 border-2 border-gold p-4 sm:p-5">
+        <h3 className="text-xl font-extrabold mb-1 flex items-center gap-2"><MessageCircle className="text-gold-700" />محتاج وسيلة مش موجودة؟</h3>
         <p className="text-muted mb-4">اكتب اسم الوسيلة اللي محتاجها وابعت صورة لها لو معاك، وخدام وسائل الإيضاح هيشوفوا الطلب.</p>
         {sent ? <div className="rounded-xl bg-green-50 border border-green-200 text-ok font-bold p-4 flex items-center gap-2"><Check size={22} />وصل طلبك، شكراً ليك.
           <button type="button" onClick={() => setSent(false)} className="ms-auto underline">ابعت طلب تاني</button></div> : <form onSubmit={submit}>
