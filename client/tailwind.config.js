@@ -1,11 +1,12 @@
-/** Colours follow the old site: espresso header, warm cream page, terracotta accents. */
+/** Colours follow the logo: royal blue, deep navy, a pale-sky page and a small gold accent. */
 export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
     extend: {
       colors: {
-        brand: { DEFAULT: '#C0602E', 50: '#FBF2EA', 100: '#F0DCCB', 600: '#C0602E', 700: '#A24D22', 800: '#2B1810', 900: '#1E100A' },
-        cream: '#F5F0EA', sand: '#F2ECE4', line: '#E6DCD0', ink: '#2B1A12', muted: '#7A6A5E', ok: '#3F8A55', bad: '#B42318',
+        brand: { DEFAULT: '#0A3F9E', 50: '#EAF1FD', 100: '#D5E1F5', 600: '#0A3F9E', 700: '#083484', 800: '#0B2559', 900: '#081B42' },
+        gold: { DEFAULT: '#F5B301', 50: '#FFF8E1', 100: '#FFF3CC', 700: '#6B4A00' },
+        cream: '#F5F8FE', sand: '#EAF1FD', line: '#D5E1F5', ink: '#0F1B3D', muted: '#55627F', ok: '#1E7A4D', bad: '#B42318',
       },
       fontFamily: { sans: ['Cairo', 'Tahoma', 'sans-serif'] },
     },

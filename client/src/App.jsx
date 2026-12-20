@@ -85,15 +85,15 @@ export default function App() {
         <div className="h-12 px-3 flex items-center gap-2.5">
           <button onClick={() => setView('catalog')} className="flex items-center gap-2 text-start min-w-0 flex-1" aria-label={T('الصفحة الرئيسية', 'Home')}>
             {/* the logo is a circle on a square picture: scale it a little so the round crop never cuts its edge */}
-            <span className="w-9 h-9 rounded-full overflow-hidden bg-[#1f4fc4] shrink-0 grid place-items-center"><img src="/logo.jpg" alt="" className="w-full h-full object-cover scale-[1.08] block" /></span>
+            <span className="w-9 h-9 rounded-full overflow-hidden bg-brand shrink-0 grid place-items-center"><img src="/logo.jpg" alt="" className="w-full h-full object-cover scale-[1.08] block" /></span>
             <span className="text-[17px] font-extrabold leading-[1.7] whitespace-nowrap">{T('خدمة وسائل الإيضاح', 'Teaching Aids Ministry')}</span>
           </button>
           <button onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')} aria-label={lang === 'ar' ? 'English' : 'عربي'}
             className="h-9 min-w-9 px-2 rounded-full border border-white/25 grid place-items-center text-[13px] font-extrabold hover:bg-white/10">{lang === 'ar' ? 'EN' : 'عربي'}</button>
           {user
             ? <button onClick={() => setView('profile')} aria-label={T('حسابي', 'My profile')} aria-current={current === 'profile' ? 'page' : undefined}
-              className={`w-9 h-9 rounded-full grid place-items-center ${current === 'profile' ? 'bg-white text-brand-800' : 'bg-brand'}`}><User size={18} /></button>
-            : <button onClick={() => setModal({ t: 'auth' })} className="h-9 rounded-full bg-brand px-3.5 font-bold text-[14px] flex items-center gap-1.5"><LogIn size={16} />{T('دخول', 'Sign in')}</button>}
+              className={`w-9 h-9 rounded-full grid place-items-center ${current === 'profile' ? 'bg-white text-brand-800' : 'bg-gold text-brand-800'}`}><User size={18} /></button>
+            : <button onClick={() => setModal({ t: 'auth' })} className="h-9 rounded-full bg-gold text-brand-800 px-3.5 font-extrabold text-[14px] flex items-center gap-1.5"><LogIn size={16} />{T('دخول', 'Sign in')}</button>}
         </div>
       </header>
 
@@ -116,11 +116,11 @@ export default function App() {
             {user ? <>
               <button onClick={() => setView('profile')} title={T('حسابي', 'My profile')} aria-current={current === 'profile' ? 'page' : undefined}
                 className={`min-h-[44px] rounded-full border ps-1 pe-3 flex items-center gap-2 text-[14px] text-start hover:bg-white/10 ${current === 'profile' ? 'border-white bg-white/15' : 'border-white/25'}`}>
-                <span className="w-9 h-9 rounded-full bg-brand grid place-items-center"><User size={18} /></span>
+                <span className="w-9 h-9 rounded-full bg-gold text-brand-800 grid place-items-center"><User size={18} /></span>
                 <span><b>{uName(user)}</b><span className="block text-[12px] opacity-80 leading-tight">{L(ROLE_LBL[role])}{role !== 'admin' && user.gradegroup ? ' · ' + minName(user.gradegroup) : ''}</span></span>
               </button>
               <button onClick={logout} className="min-h-[44px] rounded-xl border border-white/25 px-3 font-bold flex items-center gap-2 hover:bg-white/10"><LogOut size={18} />{T('خروج', 'Sign out')}</button>
-            </> : <button onClick={() => setModal({ t: 'auth' })} className="min-h-[44px] rounded-xl bg-brand hover:bg-brand-700 px-4 font-bold flex items-center gap-2"><LogIn size={20} />{T('دخول / حساب جديد', 'Sign in / Register')}</button>}
+            </> : <button onClick={() => setModal({ t: 'auth' })} className="min-h-[44px] rounded-xl bg-gold hover:brightness-95 text-brand-800 px-4 font-extrabold flex items-center gap-2"><LogIn size={20} />{T('دخول / حساب جديد', 'Sign in / Register')}</button>}
           </div>
         </div>
       </header>
@@ -136,8 +136,8 @@ export default function App() {
       </main>
 
       {user && cart.length > 0 && !modal && <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:sticky md:bottom-0 z-30 px-3 pb-2 md:px-4 md:pb-4 pointer-events-none">
-        <button onClick={() => setModal({ t: 'book' })} className="pointer-events-auto fade mx-auto max-w-[640px] w-full rounded-2xl bg-brand text-white shadow-2xl min-h-[52px] md:min-h-[60px] px-4 md:px-5 flex items-center gap-3 font-extrabold text-base md:text-lg hover:bg-brand-700">
-          <ShoppingBag />{T(`طلبك: ${cart.length} أداة (${cartUnits} قطعة)`, `Your request: ${cart.length} items (${cartUnits} units)`)}<span className="ms-auto flex items-center gap-2">{T('كمّل الطلب', 'Continue')}<Arrow /></span>
+        <button onClick={() => setModal({ t: 'book' })} className="pointer-events-auto fade mx-auto max-w-[640px] w-full rounded-2xl bg-brand-800 text-white shadow-2xl min-h-[52px] md:min-h-[60px] ps-4 pe-2 md:ps-5 flex items-center gap-3 font-extrabold text-base md:text-lg hover:bg-brand-900">
+          <ShoppingBag className="shrink-0" /><span className="md:hidden truncate">{T(`${cart.length} في طلبك`, `${cart.length} in request`)}</span><span className="hidden md:inline">{T(`طلبك: ${cart.length} أداة (${cartUnits} قطعة)`, `Your request: ${cart.length} items (${cartUnits} units)`)}</span><span className="ms-auto shrink-0 whitespace-nowrap flex items-center gap-2 rounded-xl bg-gold text-brand-800 min-h-[44px] px-4">{T('كمّل الطلب', 'Continue')}<Arrow /></span>
         </button>
       </div>}
 

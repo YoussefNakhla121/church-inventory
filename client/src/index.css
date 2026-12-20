@@ -3,9 +3,9 @@
 @tailwind utilities;
 
 * { min-width: 0; }
-body { margin: 0; background: #F5F0EA; color: #2B1A12; font-family: Cairo, Tahoma, sans-serif; font-size: 17px; line-height: 1.6; overflow-x: clip; }
+body { margin: 0; background: #F5F8FE; color: #0F1B3D; font-family: Cairo, Tahoma, sans-serif; font-size: 17px; line-height: 1.6; overflow-x: clip; }
 button, select, input, textarea { font: inherit; }
-:focus-visible { outline: 3px solid #C0602E; outline-offset: 2px; }
+:focus-visible { outline: 3px solid #0A3F9E; outline-offset: 2px; }
 .snap { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .snap::-webkit-scrollbar { display: none; }
 .snap > * { flex: 0 0 100%; scroll-snap-align: center; }

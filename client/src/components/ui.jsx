@@ -7,7 +7,7 @@ export const inputCls = 'w-full rounded-xl border-2 border-line bg-white px-4 mi
 const KINDS = {
   primary: 'bg-brand text-white hover:bg-brand-700', dark: 'bg-brand-800 text-white hover:bg-brand-900',
   ok: 'bg-ok text-white hover:brightness-95', ghost: 'bg-white text-brand-800 border-2 border-line hover:bg-sand',
-  danger: 'bg-bad text-white hover:brightness-95', soft: 'bg-sand text-ink hover:bg-line',
+  danger: 'bg-bad text-white hover:brightness-95', soft: 'bg-sand text-ink hover:bg-line', gold: 'bg-gold-50 text-gold-700 border-2 border-gold hover:bg-gold-100',
 };
 export function Btn({ kind = 'primary', icon: Icon, children, className = '', ...p }) {
   return (

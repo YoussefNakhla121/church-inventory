@@ -134,6 +134,12 @@ export default function BookingModal({ cart, setCart, items, user, gradegroups, 
 
         <div>
           <div className="mb-4"><span className="block font-bold mb-2">{T('يوم الاستلام', 'Pick-up day')}</span>
+            {role !== 'admin' && <div className="md:hidden grid grid-cols-3 gap-2 mb-3">
+              {[0, 1, 2].map((k) => { const d = ymd(addDays(k)); const on = startDate === d; return (
+                <button key={k} type="button" onClick={() => { setStartDate(d); if (endDate < d) setEndDate(d); }}
+                  className={`min-h-[56px] rounded-xl font-bold leading-tight border-2 ${on ? 'bg-brand border-brand text-white' : 'bg-sand border-sand text-brand-800'}`}>
+                  <span className="block text-[17px]">{[T('النهاردة', 'Today'), T('بكرة', 'Tomorrow'), T('بعد بكرة', 'In 2 days')][k]}</span><span className="block text-[13px] font-semibold">{fmtDate(atTime(d, 12 * 60))}</span></button>); })}
+            </div>}
             <Calendar
               value={startDate}
               onChange={(d) => { setStartDate(d); if (endDate < d) setEndDate(d); }}
