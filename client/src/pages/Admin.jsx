@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Plus, FileSpreadsheet, ClipboardList, Package, Receipt, Users, RotateCcw, XCircle, History, Pencil, Trash2, Check, KeyRound, PackageCheck, Undo2, UserPlus, UserX, Download, Wallet, FileSpreadsheet as FileXls, MessageCircle, Phone } from 'lucide-react';
+import { Plus, FileSpreadsheet, ClipboardList, Package, Receipt, Users, RotateCcw, XCircle, History, Pencil, Trash2, Check, KeyRound, PackageCheck, Undo2, UserPlus, UserX, Download, Wallet, FileSpreadsheet as FileXls, MessageCircle, Phone, Search, X } from 'lucide-react';
 import { T, L } from '../lib/i18n.js';
 import { api, download } from '../lib/api.js';
 import { money, itemName, uName, ROLE_LBL, uiRole, ymd, groupLabel, accountOf, fmtShort, myGroups } from '../lib/format.js';
-import { TITLES } from '../lib/text.js';
+import { TITLES, norm } from '../lib/text.js';
 import { PLACEHOLDER } from '../lib/placeholder.js';
 import OrderCard from '../components/OrderCard.jsx';
 import EditOrder from '../components/EditOrder.jsx';
@@ -251,7 +251,7 @@ function CoordGroups({ u, onChange }) {
 }
 
 function UsersTable({ me, say, gradegroups }) {
-  const [users, setUsers] = useState(null), [pw, setPw] = useState(null), [add, setAdd] = useState(false), [del, setDel] = useState(null), [busy, setBusy] = useState(false);
+  const [users, setUsers] = useState(null), [pw, setPw] = useState(null), [add, setAdd] = useState(false), [del, setDel] = useState(null), [busy, setBusy] = useState(false), [q, setQ] = useState('');
   const load = () => api('/admin/users').then((r) => setUsers(r.users)).catch((e) => say(e.message, 'warn'));
   useEffect(() => { load(); }, []);
   const patch = async (u, body) => {
@@ -270,12 +270,28 @@ function UsersTable({ me, say, gradegroups }) {
   };
   if (!users) return <Spinner />;
   const sel = inputCls + ' !min-h-[44px] !px-2';
+  // search by name, phone (any spelling: spaces, +20, leading 0), email, ministry or role
+  const needle = norm(q).trim(), digits = q.replace(/\D/g, '').replace(/^(002|20)/, '').replace(/^0/, '');
+  const shown = !needle ? users : users.filter((u) => {
+    const hay = norm([uName(u), u.full_name, u.gmail, u.gradegroup, ...(u.gradegroups || []), groupLabel(u.gradegroup || ''), L(ROLE_LBL[uiRole(u)] || '')].join(' '));
+    const ph = String(u.phone || '').replace(/\D/g, '').replace(/^(002|20)/, '').replace(/^0/, '');
+    return needle.split(/\s+/).every((w) => hay.includes(w)) || (digits.length >= 3 && ph.includes(digits));
+  });
   return <>
-    <div className="flex justify-end mb-3"><Btn kind="dark" icon={UserPlus} onClick={() => setAdd(true)}>{T('إضافة حساب جديد', 'Add a new account')}</Btn></div>
+    <div className="flex flex-wrap items-center gap-2 mb-3">
+      <div className="relative flex-1 min-w-[220px]">
+        <Search size={20} className="absolute top-1/2 -translate-y-1/2 start-3 text-muted pointer-events-none" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={T('دوّر على مستخدم: الاسم، الموبايل، الإيميل أو الخدمة…', 'Search users: name, phone, email or ministry…')}
+          className={inputCls + ' !ps-10 !pe-10'} aria-label={T('بحث في المستخدمين', 'Search users')} />
+        {q && <button type="button" onClick={() => setQ('')} aria-label={T('مسح البحث', 'Clear search')} className="absolute top-1/2 -translate-y-1/2 end-2 w-8 h-8 rounded-lg hover:bg-sand grid place-items-center"><X size={18} /></button>}
+      </div>
+      <Btn kind="dark" icon={UserPlus} onClick={() => setAdd(true)}>{T('إضافة حساب جديد', 'Add a new account')}</Btn>
+    </div>
+    {needle && <p className="text-muted text-[15px] mb-2">{T(`${shown.length} من ${users.length} مستخدم`, `${shown.length} of ${users.length} users`)}</p>}
     <div className="bg-white rounded-2xl border border-line overflow-x-auto">
       <table className="w-full text-[16px] min-w-[1080px]">
         <thead><tr className="bg-sand text-muted">{[T('الاسم', 'Name'), T('الموبايل / الإيميل', 'Phone / email'), T('اللقب', 'Title'), T('الخدمة', 'Ministry'), T('الصلاحية', 'Role'), ''].map((h, k) => <th key={k} className="text-start p-3 font-bold">{h}</th>)}</tr></thead>
-        <tbody>{users.map((u) =>
+        <tbody>{!shown.length && <tr><td colSpan={6} className="p-6 text-center text-muted">{T('مفيش مستخدم بالاسم ده', 'No user matches your search')}</td></tr>}{shown.map((u) =>
           <tr key={u.id} className="border-t border-line">
             <td className="p-3 font-bold">{uName(u)}</td>
             <td className="p-3 text-[14px]" dir="ltr"><span className="block font-bold">{u.phone}</span><span className="text-muted">{u.gmail || '—'}</span></td>

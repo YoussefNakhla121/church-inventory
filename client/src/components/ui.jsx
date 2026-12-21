@@ -27,11 +27,11 @@ export function Modal({ title, onClose, children, wide }) {
   // On phones this is a bottom sheet (grab handle, compact header, icon-only close); from sm up it is the usual centred dialog.
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-brand-900/50 p-0 sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" className={`fade bg-white w-full ${wide ? 'sm:max-w-4xl' : 'sm:max-w-lg'} max-h-[92dvh] sm:max-h-[94vh] overflow-y-auto overscroll-contain rounded-t-3xl sm:rounded-3xl shadow-2xl`}>
+      <div role="dialog" aria-modal="true" className={`fade bg-white w-full ${wide ? 'sm:max-w-4xl' : 'sm:max-w-lg'} max-h-[92dvh] sm:max-h-[94vh] overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-3xl sm:rounded-3xl shadow-2xl`}>
         <div className="sticky top-0 bg-white z-10 border-b border-line">
           <span aria-hidden="true" className="sm:hidden block mx-auto mt-2 w-10 h-1 rounded-full bg-line" />
           <div className="flex items-center justify-between gap-3 px-4 py-2 sm:px-5 sm:py-4">
-            <h2 className="text-lg sm:text-xl font-extrabold text-ink leading-snug sm:leading-7">{title}</h2>
+            <h2 className="min-w-0 text-lg sm:text-xl font-extrabold text-ink leading-snug sm:leading-7 [overflow-wrap:anywhere]">{title}</h2>
             <Btn kind="soft" icon={X} onClick={onClose} aria-label={T('إغلاق', 'Close')} className="!min-h-[40px] sm:!min-h-[44px] !px-2.5 sm:!px-3 shrink-0"><span className="hidden sm:inline">{T('إغلاق', 'Close')}</span></Btn>
           </div>
         </div>

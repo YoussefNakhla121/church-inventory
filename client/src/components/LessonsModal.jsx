@@ -5,6 +5,9 @@ import { norm } from '../lib/text.js';
 import { itemName } from '../lib/format.js';
 import { Modal, inputCls } from './ui.jsx';
 
+/** A long list like «10/12/14/…» may wrap after a slash instead of in the middle of a number. */
+const breakable = (v) => String(v).split('/').flatMap((part, i) => (i ? ['/', <wbr key={i} />, part] : [part]));
+
 /** Text a lesson is searched by: its name, its verses, its number and its slides. */
 export const lessonText = (l) => norm(`${l.title} ${l.reference || ''} ${l.number || ''} ${l.slides || ''}`);
 
@@ -28,16 +31,16 @@ export default function LessonsModal({ it, initialQuery = '', onClose }) {
       </div>}
       <p className="text-muted mb-3">{T(`${shown.length} من ${all.length} درس`, `${shown.length} of ${all.length} lessons`)}</p>
       {shown.length ? <ul className="space-y-2">
-        {shown.map((l) => <li key={l.id} className="rounded-2xl border border-line p-3 flex gap-3 items-start">
+        {shown.map((l) => <li key={l.id} className="rounded-2xl border border-line p-3 flex gap-3 items-start min-w-0">
           <span className="shrink-0 min-w-[2.75rem] h-11 px-2 rounded-xl bg-brand-50 text-brand-700 font-extrabold grid place-items-center" aria-hidden={!l.number}>
             {l.number || <BookOpen size={18} />}</span>
           <div className="min-w-0 flex-1">
-            <p className="font-extrabold text-[17px] leading-snug">{l.title}</p>
+            <p className="font-extrabold text-[17px] leading-snug [overflow-wrap:anywhere]">{l.title}</p>
             {l.testament && <p className="text-[13px] text-muted">{l.testament === 'old' ? T('العهد القديم', 'Old Testament') : T('العهد الجديد', 'New Testament')}</p>}
-            {l.reference && <p className="text-[15px] mt-0.5"><bdi>{l.reference}</bdi></p>}
-            {l.slides && <p className="text-[15px] mt-0.5">{T('الاسلايدات: ', 'Slides: ')}<bdi className="font-bold">{l.slides}</bdi></p>}
-            {l.missing && <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[14px] font-bold px-2.5 py-0.5">
-              <AlertTriangle size={15} />{T('اسلايدات ناقصة: ', 'Missing slides: ')}<bdi>{l.missing}</bdi></p>}
+            {l.reference && <p className="text-[15px] mt-0.5 [overflow-wrap:anywhere]"><bdi>{l.reference}</bdi></p>}
+            {l.slides && <p className="text-[15px] mt-0.5 [overflow-wrap:anywhere]">{T('الاسلايدات: ', 'Slides: ')}<bdi className="font-bold">{breakable(l.slides)}</bdi></p>}
+            {l.missing && <p className="mt-1 flex items-start gap-1.5 max-w-full rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-[14px] font-bold px-2.5 py-1">
+              <AlertTriangle size={15} className="shrink-0 mt-0.5" /><span className="min-w-0 [overflow-wrap:anywhere]">{T('اسلايدات ناقصة: ', 'Missing slides: ')}<bdi>{breakable(l.missing)}</bdi></span></p>}
           </div>
         </li>)}
       </ul> : <p className="text-center text-muted py-8">{T('مفيش درس بالاسم ده', 'No lesson matches')}</p>}
