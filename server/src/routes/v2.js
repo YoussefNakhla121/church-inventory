@@ -512,7 +512,7 @@ const statementData = async (account) => {
   const accounts = await loadAccounts();
   const rows = must(await supabase.from('requests')
     .select(`id, start_time, end_time, notes, status, gradegroup, total_price, requester:users!requests_requester_id_fkey ( gradegroup ),
-      request_items ( quantity_requested,${sc.unitPrice ? ' unit_price,' : ''} items ( id, name, price ) )`)
+      request_items ( quantity_requested,${sc.unitPrice ? ' unit_price,' : ''}${sc.ideas ? ' ideas,' : ''} items ( id, name, price ) )`)
     .in('status', BILLABLE).order('start_time', { ascending: true }).limit(5000)) || [];
   const lines = [];
   for (const r of rows) {
@@ -523,14 +523,16 @@ const statementData = async (account) => {
       let unit = ri.unit_price != null ? Number(ri.unit_price) : Number(ri.items?.price || 0) * hours;
       // a single-item request: the stored total is the truth
       if (ris.length === 1 && r.total_price != null && ri.quantity_requested) unit = Number(r.total_price) / ri.quantity_requested;
-      lines.push({ date: r.start_time, item: ri.items?.name || '', unit, qty: ri.quantity_requested, group: effectiveGradegroup(r) });
+      // a line priced per idea (فقرة): the unit price stays the price of ONE idea and the ideas get their own column
+      const ideas = Number(ri.ideas) > 0 ? Number(ri.ideas) : 1;
+      lines.push({ date: r.start_time, item: ri.items?.name || '', unit: unit / ideas, qty: ri.quantity_requested, ideas, group: effectiveGradegroup(r) });
     });
   }
   // manual items go in the same sheet, in date order
-  for (const c of await loadCharges(account)) lines.push({ date: `${c.charged_on}T12:00:00Z`, item: c.description, unit: c.unit_price, qty: c.quantity, group: account, manual: true });
+  for (const c of await loadCharges(account)) lines.push({ date: `${c.charged_on}T12:00:00Z`, item: c.description, unit: c.unit_price, qty: c.quantity, ideas: 1, group: account, manual: true });
   lines.sort((a, b) => new Date(a.date) - new Date(b.date));
   const payments = await loadPayments(account);
-  const rentals = lines.reduce((s, l) => s + l.unit * l.qty, 0);
+  const rentals = lines.reduce((s, l) => s + l.unit * l.qty * l.ideas, 0);
   const paid = payments.reduce((s, p) => s + p.amount, 0);
   return { account, lines, payments, totals: { rentals, paid, due: rentals - paid } };
 };

@@ -77,7 +77,7 @@ describe('manual items billed to a ministry account', () => {
     const rent = wb.getWorksheet('الإيجارات');
     expect(rent.getCell('B2').value).toBe('بروجكتور');
     expect(rent.getCell('B3').value).toBe('كابل HDMI');
-    expect(rent.getCell('E3').value.formula).toBe('IF(OR(C3="",D3=""),"",C3*D3)');
+    expect(rent.getCell('F3').value.formula).toBe('IF(OR(C3="",D3=""),"",C3*D3*IF(E3="",1,E3))');
     expect(wb.getWorksheet('كشف الحساب').getCell('B2').value.result).toBe(130);
   });
 
@@ -90,5 +90,24 @@ describe('manual items billed to a ministry account', () => {
     const res = await request(app).get('/api/admin/billing').set(authHeader('manager'));
     expect(res.status).toBe(200);
     expect(res.body.billing).toEqual([expect.objectContaining({ ministry: ACCOUNT, due: 50, manual: 50, count: 0 })]);
+  });
+
+  it('keeps the unit price fixed and shows the ideas in their own column', async () => {
+    const ExcelJS = require('exceljs');
+    const t = tables();
+    t.requests = ok([{ id: 'a', start_time: '2026-12-18T07:00:00Z', end_time: '2026-12-18T09:00:00Z', notes: '', status: 'completed', gradegroup: 'اول وتاني', total_price: 100,
+      request_items: [{ quantity_requested: 1, unit_price: 100, ideas: 2, items: { id: 'i2', name: 'سماعة صغيرة', price: 50 } }] }]);
+    mockTables(supabase, t);
+    const url = '/api/statement.xlsx?account=' + encodeURIComponent(ACCOUNT);
+    const res = await request(app).get(url).set(authHeader('manager'))
+      .buffer(true).parse((r, cb) => { const d = []; r.on('data', (c) => d.push(c)); r.on('end', () => cb(null, Buffer.concat(d))); });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(res.body);
+    const rent = wb.getWorksheet('الإيجارات');
+    expect([rent.getCell('B2').value, rent.getCell('C2').value, rent.getCell('D2').value, rent.getCell('E2').value]).toEqual(['سماعة صغيرة', 50, 1, 2]);
+    expect(rent.getCell('F2').value.result).toBe(100);
+    // the manual item has no ideas: it counts once
+    expect(rent.getCell('E3').value).toBe(1);
+    expect(wb.getWorksheet('كشف الحساب').getCell('B2').value.result).toBe(100 + 50 - 100);
   });
 });

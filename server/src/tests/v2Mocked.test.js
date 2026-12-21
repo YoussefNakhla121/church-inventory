@@ -404,7 +404,7 @@ describe('v2 payments and ministry statements', () => {
     mockTables(supabase, { users: ok({ id: 'user-1', role: 'manager' }), ...statementTables() });
     const res = await request(app).get('/api/statement?account=' + encodeURIComponent('ابتدائي يوم الجمعة')).set(authHeader('manager'));
     expect(res.status).toBe(200);
-    expect(res.body.lines).toEqual([expect.objectContaining({ item: 'بروجكتور', unit: 90, qty: 2 })]);
+    expect(res.body.lines).toEqual([expect.objectContaining({ item: 'بروجكتور', unit: 90, qty: 2, ideas: 1 })]);
     expect(res.body.totals).toEqual({ rentals: 180, paid: 100, due: 80 });
   });
 
@@ -434,12 +434,12 @@ describe('v2 payments and ministry statements', () => {
     expect(wb.worksheets.map((w) => w.name)).toEqual(['كشف الحساب', 'الإيجارات', 'المدفوعات']);
     const sum = wb.getWorksheet('كشف الحساب');
     expect(sum.getCell('A1').value).toBe('كشف حساب — خدمة ابتدائي يوم الجمعة');
-    expect(sum.getCell('B2').value.formula).toMatch(/SUM\('الإيجارات'!\$E\$2:\$E\$2006\)-SUM\('المدفوعات'!\$B\$2:\$B\$501\)/);
+    expect(sum.getCell('B2').value.formula).toMatch(/SUM\('الإيجارات'!\$F\$2:\$F\$2006\)-SUM\('المدفوعات'!\$B\$2:\$B\$501\)/);
     expect(sum.getCell('B2').value.result).toBe(80);
     const rent = wb.getWorksheet('الإيجارات');
-    expect([1, 2, 3, 4, 5].map((c) => rent.getCell(1, c).value)).toEqual(['التاريخ', 'الصنف', 'سعر الوحدة', 'العدد', 'الإجمالي']);
+    expect([1, 2, 3, 4, 5, 6].map((c) => rent.getCell(1, c).value)).toEqual(['التاريخ', 'الصنف', 'سعر الوحدة', 'العدد', 'الفقرات', 'الإجمالي']);
     expect(rent.getCell('B2').value).toBe('بروجكتور');
-    expect(rent.getCell('E2').value.formula).toBe('IF(OR(C2="",D2=""),"",C2*D2)');
+    expect(rent.getCell('F2').value.formula).toBe('IF(OR(C2="",D2=""),"",C2*D2*IF(E2="",1,E2))');
     // the file is named after the ministry and the period it covers
     expect(decodeURIComponent(res.headers['content-disposition'])).toMatch(/ابتدائي يوم الجمعة من \d\d-\d\d-\d{4} إلى \d\d-\d\d-\d{4}\.xlsx/);
     expect(rent.getCell('A1').fill.fgColor.argb).toBe('FF1F3864');
