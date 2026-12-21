@@ -75,12 +75,12 @@ export default function Ledger({ user, say }) {
         <h3 className="text-xl font-extrabold mt-8 mb-3">{T('بنود إضافية', 'Extra items')}</h3>
         <div className="bg-white rounded-2xl border border-line overflow-x-auto">
           <table className="w-full text-[15px]">
-            <thead><tr className="bg-sand text-muted">{[T('التاريخ', 'Date'), T('البند', 'Item'), T('العدد', 'Qty'), T('الإجمالي', 'Total')].map((h) => <th key={h} className="text-start p-3 font-bold">{h}</th>)}</tr></thead>
+            <thead><tr className="bg-sand text-muted">{[T('التاريخ', 'Date'), T('البند', 'Item'), T('السعر × العدد', 'Price × qty'), T('الإجمالي', 'Total')].map((h) => <th key={h} className="text-start p-3 font-bold">{h}</th>)}</tr></thead>
             <tbody>
               {charges.map((c) => <tr key={c.id} className="border-t border-line">
                 <td className="p-3 whitespace-nowrap">{fmtShort(c.charged_on)}</td>
                 <td className="p-3">{c.description}{c.note ? <span className="block text-[13px] text-muted">{c.note}</span> : null}</td>
-                <td className="p-3 whitespace-nowrap">{c.quantity} × {money(c.unit_price)}</td>
+                <td className="p-3 whitespace-nowrap">{money(c.unit_price)} × {c.quantity}{c.ideas > 1 ? T(` × ${c.ideas} فقرات`, ` × ${c.ideas} ideas`) : ''}</td>
                 <td className="p-3 font-extrabold whitespace-nowrap">{money(c.amount)}</td>
               </tr>)}
               <tr className="border-t-2 border-line bg-sand font-extrabold"><td className="p-3" colSpan={3}>{T('الإجمالي', 'Total')}</td><td className="p-3 whitespace-nowrap">{money(charges.reduce((t, c) => t + c.amount, 0))}</td></tr>

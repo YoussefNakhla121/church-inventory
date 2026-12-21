@@ -195,20 +195,20 @@ function Payments({ say, gradegroups, version, onChanged }) {
 
 /** Manual items (not in the catalogue) billed to a ministry: they show in its account and the statement Excel, never on the website. */
 function Charges({ say, gradegroups, onChanged }) {
-  const blank = { description: '', unit_price: '', quantity: '1', charged_on: ymd(new Date()), note: '' };
+  const blank = { description: '', unit_price: '', quantity: '1', ideas: '1', charged_on: ymd(new Date()), note: '' };
   const [list, setList] = useState(null), [acc, setAcc] = useState(''), [f, setF] = useState(blank), [del, setDel] = useState(null), [busy, setBusy] = useState(false);
   const load = () => api('/admin/charges').then((r) => setList(r.charges)).catch((e) => say(e.message, 'warn'));
   useEffect(() => { load(); }, []);
   const accounts = [...new Set([...(gradegroups || []).map(accountOf), ...(list || []).map((c) => c.account)].filter(Boolean))];
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const shown = (list || []).filter((c) => !acc || c.account === acc);
-  const amount = Number(f.unit_price || 0) * Number(f.quantity || 0);
+  const amount = Number(f.unit_price || 0) * Number(f.quantity || 0) * Number(f.ideas || 0);
   const add = async (e) => {
     e.preventDefault();
     if (!acc) return say(T('اختار الخدمة الأول', 'Pick the ministry first'), 'warn');
     setBusy(true);
     try {
-      await api('/admin/charges', { method: 'POST', body: { account: acc, description: f.description, unit_price: f.unit_price === '' ? '' : Number(f.unit_price), quantity: Number(f.quantity), charged_on: f.charged_on, note: f.note } });
+      await api('/admin/charges', { method: 'POST', body: { account: acc, description: f.description, unit_price: f.unit_price === '' ? '' : Number(f.unit_price), quantity: Number(f.quantity), ideas: Number(f.ideas), charged_on: f.charged_on, note: f.note } });
       say(T('اتضاف البند على حساب الخدمة', 'Item added to the account'));
       setF({ ...blank, charged_on: f.charged_on }); load(); onChanged();
     } catch (er) { say(er.message, 'warn'); }
@@ -232,6 +232,7 @@ function Charges({ say, gradegroups, onChanged }) {
       <div className="sm:col-span-2"><Field label={T('اسم البند', 'Item')}><input className={inputCls} required maxLength={120} value={f.description} onChange={set('description')} placeholder={T('مثلاً: كابل HDMI', 'e.g. HDMI cable')} /></Field></div>
       <Field label={T('سعر الواحد (ج.م)', 'Unit price (EGP)')}><input className={inputCls} required type="number" inputMode="decimal" min="0" step="0.01" value={f.unit_price} onChange={set('unit_price')} /></Field>
       <Field label={T('العدد', 'Quantity')}><input className={inputCls} required type="number" inputMode="numeric" min="1" max="9999" step="1" value={f.quantity} onChange={set('quantity')} /></Field>
+      <Field label={T('الفقرات', 'Ideas')}><input className={inputCls} required type="number" inputMode="numeric" min="1" max="99" step="1" value={f.ideas} onChange={set('ideas')} /></Field>
       <Field label={T('التاريخ', 'Date')}><input className={`${inputCls} min-w-0`} required type="date" value={f.charged_on} onChange={set('charged_on')} /></Field>
       <Field label={T('ملاحظة (اختياري)', 'Note (optional)')}><input className={inputCls} maxLength={300} value={f.note} onChange={set('note')} /></Field>
       <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3">
@@ -242,12 +243,12 @@ function Charges({ say, gradegroups, onChanged }) {
     {acc && <div className="mb-4"><Btn kind="dark" icon={FileXls} onClick={() => downloadStatement(acc, say)}>{T('كشف حساب الخدمة Excel', 'Ministry statement (Excel)')}</Btn></div>}
     {shown.length ? <div className="bg-white rounded-2xl border border-line overflow-x-auto">
       <table className="w-full text-[16px] min-w-[640px]">
-        <thead><tr className="bg-sand text-muted">{[T('التاريخ', 'Date'), T('الخدمة', 'Ministry'), T('البند', 'Item'), T('العدد', 'Qty'), T('الإجمالي', 'Total'), ''].map((h, k) => <th key={k} className="text-start p-3 font-bold">{h}</th>)}</tr></thead>
+        <thead><tr className="bg-sand text-muted">{[T('التاريخ', 'Date'), T('الخدمة', 'Ministry'), T('البند', 'Item'), T('السعر × العدد', 'Price × qty'), T('الإجمالي', 'Total'), ''].map((h, k) => <th key={k} className="text-start p-3 font-bold">{h}</th>)}</tr></thead>
         <tbody>{shown.map((c) => <tr key={c.id} className="border-t border-line">
           <td className="p-3 whitespace-nowrap">{fmtShort(c.charged_on)}</td>
           <td className="p-3 font-bold">{c.account}</td>
           <td className="p-3">{c.description}{c.note ? <span className="block text-[13px] text-muted">{c.note}</span> : null}</td>
-          <td className="p-3 whitespace-nowrap">{c.quantity} × {money(c.unit_price)}</td>
+          <td className="p-3 whitespace-nowrap">{money(c.unit_price)} × {c.quantity}{c.ideas > 1 ? T(` × ${c.ideas} فقرات`, ` × ${c.ideas} ideas`) : ''}</td>
           <td className="p-3 font-extrabold whitespace-nowrap">{money(c.amount)}</td>
           <td className="p-3"><Btn kind="ghost" icon={Trash2} className="!min-h-[44px] !text-bad whitespace-nowrap" onClick={() => setDel(c)}>{T('مسح', 'Remove')}</Btn></td>
         </tr>)}
