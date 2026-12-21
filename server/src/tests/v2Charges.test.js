@@ -62,7 +62,7 @@ describe('manual items billed to a ministry account', () => {
     mockTables(supabase, tables());
     const res = await request(app).get('/api/statement?account=' + encodeURIComponent(ACCOUNT)).set(authHeader('manager'));
     expect(res.status).toBe(200);
-    expect(res.body.lines.map((l) => [l.item, l.unit, l.qty])).toEqual([['بروجكتور', 90, 2], ['كابل HDMI', 25, 2]]);
+    expect(res.body.lines.map((l) => [l.item, l.unit, l.qty])).toEqual([['بروجكتور', 45, 2], ['كابل HDMI', 25, 2]]);
     expect(res.body.lines[1].manual).toBe(true);
     expect(res.body.totals).toEqual({ rentals: 230, paid: 100, due: 130 });
   });
@@ -109,5 +109,15 @@ describe('manual items billed to a ministry account', () => {
     // the manual item has no ideas: it counts once
     expect(rent.getCell('E3').value).toBe(1);
     expect(wb.getWorksheet('كشف الحساب').getCell('B2').value.result).toBe(100 + 50 - 100);
+  });
+
+  it('shows a plain hourly booking as price of one hour × hours (50 × 1 × 2 = 100)', async () => {
+    const t = tables();
+    t.requests = ok([{ id: 'a', start_time: '2026-12-25T07:00:00Z', end_time: '2026-12-25T09:00:00Z', notes: '', status: 'completed', gradegroup: 'اول وتاني', total_price: 100,
+      request_items: [{ quantity_requested: 1, unit_price: 100, items: { id: 'i2', name: 'سماعة', price: 50 } }] }]);
+    mockTables(supabase, t);
+    const res = await request(app).get('/api/statement?account=' + encodeURIComponent(ACCOUNT)).set(authHeader('manager'));
+    expect(res.body.lines.find((l) => l.item === 'سماعة')).toEqual(expect.objectContaining({ unit: 50, qty: 1, ideas: 2 }));
+    expect(res.body.totals.rentals).toBe(100 + 50);
   });
 });

@@ -404,7 +404,7 @@ describe('v2 payments and ministry statements', () => {
     mockTables(supabase, { users: ok({ id: 'user-1', role: 'manager' }), ...statementTables() });
     const res = await request(app).get('/api/statement?account=' + encodeURIComponent('ابتدائي يوم الجمعة')).set(authHeader('manager'));
     expect(res.status).toBe(200);
-    expect(res.body.lines).toEqual([expect.objectContaining({ item: 'بروجكتور', unit: 90, qty: 2, ideas: 1 })]);
+    expect(res.body.lines).toEqual([expect.objectContaining({ item: 'بروجكتور', unit: 45, qty: 2, ideas: 2 })]);
     expect(res.body.totals).toEqual({ rentals: 180, paid: 100, due: 80 });
   });
 

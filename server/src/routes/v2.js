@@ -523,8 +523,12 @@ const statementData = async (account) => {
       let unit = ri.unit_price != null ? Number(ri.unit_price) : Number(ri.items?.price || 0) * hours;
       // a single-item request: the stored total is the truth
       if (ris.length === 1 && r.total_price != null && ri.quantity_requested) unit = Number(r.total_price) / ri.quantity_requested;
-      // a line priced per idea (فقرة): the unit price stays the price of ONE idea and the ideas get their own column
-      const ideas = Number(ri.ideas) > 0 ? Number(ri.ideas) : 1;
+      // The unit price stays the price of ONE فقرة (or hour): the multiplier gets its own column.
+      // Lines priced per idea keep their ideas; hourly lines show how many hours the stored price covers.
+      const base = Number(ri.items?.price || 0);
+      let ideas = 1;
+      if (Number(ri.ideas) > 0) ideas = Number(ri.ideas);
+      else if (base > 0) { const m = unit / base; if (m >= 1 && Math.abs(m - Math.round(m)) < 0.01) ideas = Math.round(m); }
       lines.push({ date: r.start_time, item: ri.items?.name || '', unit: unit / ideas, qty: ri.quantity_requested, ideas, group: effectiveGradegroup(r) });
     });
   }
