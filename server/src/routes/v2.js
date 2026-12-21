@@ -466,6 +466,7 @@ router.get('/ledger', auth, ah(async (req, res) => {
     account,
     accounts: mine,
     payments: await loadPayments(account),
+    charges: await loadCharges(account),
     balance: await (async () => { const b = (await accountBooks()).get(account); return b ? { rentals: round2(b.rentals), paid: round2(b.paid), due: b.due } : { rentals: 0, paid: 0, due: 0 }; })(),
     groups: [...new Set([account, ...[...accounts].filter(([, a]) => a === account).map(([g]) => g)])],
     requests: mineRows.map((r) => shapeRequest(r, { price: true, contact: false, lessons })),
@@ -492,6 +493,19 @@ const loadPayments = async (account) => {
   }));
 };
 
+/** Manual items billed to an account (not in the catalogue): they add to what is owed and show in the statement. */
+const loadCharges = async (account) => {
+  if (!(await schema()).charges) return [];
+  let q = supabase.from('ministry_charges').select('id, account, description, unit_price, quantity, charged_on, note, created_at')
+    .order('charged_on', { ascending: false }).order('created_at', { ascending: false });
+  if (account) q = q.eq('account', account);
+  const rows = must(await q) || [];
+  return rows.map((c) => ({
+    id: c.id, account: c.account, description: c.description, unit_price: Number(c.unit_price || 0), quantity: Number(c.quantity || 1),
+    amount: round2(Number(c.unit_price || 0) * Number(c.quantity || 1)), charged_on: c.charged_on, note: c.note || '',
+  }));
+};
+
 /** Every billed item line of an account (the «الإيجارات» sheet) and its payments. */
 const statementData = async (account) => {
   const sc = await schema();
@@ -512,6 +526,9 @@ const statementData = async (account) => {
       lines.push({ date: r.start_time, item: ri.items?.name || '', unit, qty: ri.quantity_requested, group: effectiveGradegroup(r) });
     });
   }
+  // manual items go in the same sheet, in date order
+  for (const c of await loadCharges(account)) lines.push({ date: `${c.charged_on}T12:00:00Z`, item: c.description, unit: c.unit_price, qty: c.quantity, group: account, manual: true });
+  lines.sort((a, b) => new Date(a.date) - new Date(b.date));
   const payments = await loadPayments(account);
   const rentals = lines.reduce((s, l) => s + l.unit * l.qty, 0);
   const paid = payments.reduce((s, p) => s + p.amount, 0);
@@ -716,12 +733,13 @@ const coveredBy = (requests, paid) => {
  */
 const accountBooks = async () => {
   const sc = await schema();
-  const [rows, accounts, pays] = await Promise.all([
+  const [rows, accounts, pays, extra] = await Promise.all([
     supabase.from('requests')
       .select('id, gradegroup, start_time, total_price, paid, requester:users!requests_requester_id_fkey ( gradegroup )')
       .in('status', BILLABLE).order('start_time', { ascending: true }).limit(5000).then(must),
     loadAccounts(),
     sc.payments ? supabase.from('ministry_payments').select('account, amount').then(must) : [],
+    sc.charges ? supabase.from('ministry_charges').select('account, unit_price, quantity').then(must) : [],
   ]);
   const books = new Map();
   const book = (a) => { if (!books.has(a)) books.set(a, { account: a, requests: [], rentals: 0, paid: 0 }); return books.get(a); };
@@ -732,6 +750,7 @@ const accountBooks = async () => {
     b.requests.push(r); b.rentals += Number(r.total_price || 0);
   }
   for (const p of pays || []) book(p.account).paid += Number(p.amount || 0);
+  for (const c of extra || []) { const b = book(c.account); const v = Number(c.unit_price || 0) * Number(c.quantity || 1); b.rentals += v; b.manual = (b.manual || 0) + v; }
   for (const b of books.values()) {
     if (sc.payments) b.covered = coveredBy(b.requests, b.paid);
     else { // before the payments table exists: the old per-request «paid» flag
@@ -765,7 +784,7 @@ admin.get('/billing', ah(async (_req, res) => {
   ]);
   const billing = [...books.values()].filter((b) => b.due > 0)
     .map((b) => ({
-      ministry: b.account, due: b.due, count: b.unpaid.length, rentals: round2(b.rentals), paid: round2(b.paid),
+      ministry: b.account, due: b.due, count: b.unpaid.length, rentals: round2(b.rentals), paid: round2(b.paid), manual: round2(b.manual || 0),
       coordinators: (coords || []).filter((c) => coordAccounts(c, accounts).includes(b.account)).map(userLabel),
     }))
     .sort((a, b) => b.due - a.due);
@@ -824,6 +843,40 @@ admin.delete('/payments/:id', ah(async (req, res) => {
   if (!p) return fail(res, 404, 'Payment not found');
   must(await supabase.from('ministry_payments').delete().eq('id', p.id));
   await reconcilePaid(p.account);
+  res.json({ ok: true });
+}));
+
+// Manual items (not in the catalogue) billed to a ministry: they appear in its account and in the statement Excel.
+admin.get('/charges', ah(async (req, res) => {
+  if (!(await needs(res, 'charges'))) return;
+  res.json({ charges: await loadCharges(String(req.query.account || '').trim() || null) });
+}));
+
+admin.post('/charges', ah(async (req, res) => {
+  if (!(await needs(res, 'charges'))) return;
+  const b = req.body || {};
+  const account = String(b.account || '').trim();
+  const known = new Set([...(await loadAccounts()).values()]);
+  if (!account || !known.has(account)) return fail(res, 400, 'اختار الخدمة');
+  const description = String(b.description || '').trim().slice(0, 120);
+  if (!description) return fail(res, 400, 'اكتب اسم البند');
+  const unit = b.unit_price === '' || b.unit_price == null ? NaN : round2(b.unit_price);
+  if (!Number.isFinite(unit) || unit < 0 || unit > 1000000) return fail(res, 400, 'السعر مش صحيح');
+  const quantity = Number(b.quantity ?? 1);
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 9999) return fail(res, 400, 'العدد لازم يكون من 1 لـ 9999');
+  const charged_on = /^\d{4}-\d{2}-\d{2}$/.test(String(b.charged_on || '')) ? b.charged_on : cairoToday();
+  const note = String(b.note || '').trim().slice(0, 300) || null;
+  const row = must(await supabase.from('ministry_charges')
+    .insert({ account, description, unit_price: unit, quantity, charged_on, note, created_by: req.user.id })
+    .select('id, account, description, unit_price, quantity, charged_on, note').single());
+  res.status(201).json({ ok: true, charge: { ...row, unit_price: Number(row.unit_price), amount: round2(Number(row.unit_price) * row.quantity) } });
+}));
+
+admin.delete('/charges/:id', ah(async (req, res) => {
+  if (!(await needs(res, 'charges'))) return;
+  const c = must(await supabase.from('ministry_charges').select('id').eq('id', req.params.id).maybeSingle());
+  if (!c) return fail(res, 404, 'Charge not found');
+  must(await supabase.from('ministry_charges').delete().eq('id', c.id));
   res.json({ ok: true });
 }));
 
