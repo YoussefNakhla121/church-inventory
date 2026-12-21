@@ -16,13 +16,13 @@ beforeEach(() => vi.restoreAllMocks());
 
 describe('manual items billed to a ministry account', () => {
   it('adds one, priced per unit × quantity', async () => {
-    const charges = [ok({ id: 'c1', account: ACCOUNT, description: 'كابل HDMI', unit_price: '25', quantity: 2, charged_on: '2026-12-20', note: null })];
+    const charges = [ok({ id: 'c1', account: ACCOUNT, description: 'كابل HDMI', unit_price: '25', quantity: 2, ideas: 3, charged_on: '2026-12-20', note: null })];
     mockTables(supabase, { users: ok({ id: 'user-1', role: 'manager' }), gradegroup: groups(), ministry_charges: charges });
     const res = await request(app).post('/api/admin/charges').set(authHeader('manager'))
-      .send({ account: ACCOUNT, description: ' كابل HDMI ', unit_price: 25, quantity: 2, charged_on: '2026-12-20' });
+      .send({ account: ACCOUNT, description: ' كابل HDMI ', unit_price: 25, quantity: 2, ideas: 3, charged_on: '2026-12-20' });
     expect(res.status).toBe(201);
-    expect(charges[0].insert).toHaveBeenCalledWith(expect.objectContaining({ account: ACCOUNT, description: 'كابل HDMI', unit_price: 25, quantity: 2, charged_on: '2026-12-20' }));
-    expect(res.body.charge.amount).toBe(50);
+    expect(charges[0].insert).toHaveBeenCalledWith(expect.objectContaining({ account: ACCOUNT, description: 'كابل HDMI', unit_price: 25, quantity: 2, ideas: 3, charged_on: '2026-12-20' }));
+    expect(res.body.charge.amount).toBe(150);
   });
 
   it('refuses a missing name, an unknown ministry, a bad price or quantity', async () => {
@@ -34,6 +34,8 @@ describe('manual items billed to a ministry account', () => {
     expect((await post({ unit_price: -1 })).status).toBe(400);
     expect((await post({ quantity: 0 })).status).toBe(400);
     expect((await post({ quantity: 1.5 })).status).toBe(400);
+    expect((await post({ ideas: 0 })).status).toBe(400);
+    expect((await post({ ideas: 100 })).status).toBe(400);
   });
 
   it('is for managers only', async () => {

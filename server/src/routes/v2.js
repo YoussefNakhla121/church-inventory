@@ -496,13 +496,13 @@ const loadPayments = async (account) => {
 /** Manual items billed to an account (not in the catalogue): they add to what is owed and show in the statement. */
 const loadCharges = async (account) => {
   if (!(await schema()).charges) return [];
-  let q = supabase.from('ministry_charges').select('id, account, description, unit_price, quantity, charged_on, note, created_at')
+  let q = supabase.from('ministry_charges').select('id, account, description, unit_price, quantity, ideas, charged_on, note, created_at')
     .order('charged_on', { ascending: false }).order('created_at', { ascending: false });
   if (account) q = q.eq('account', account);
   const rows = must(await q) || [];
   return rows.map((c) => ({
-    id: c.id, account: c.account, description: c.description, unit_price: Number(c.unit_price || 0), quantity: Number(c.quantity || 1),
-    amount: round2(Number(c.unit_price || 0) * Number(c.quantity || 1)), charged_on: c.charged_on, note: c.note || '',
+    id: c.id, account: c.account, description: c.description, unit_price: Number(c.unit_price || 0), quantity: Number(c.quantity || 1), ideas: Number(c.ideas || 1),
+    amount: round2(Number(c.unit_price || 0) * Number(c.quantity || 1) * Number(c.ideas || 1)), charged_on: c.charged_on, note: c.note || '',
   }));
 };
 
@@ -533,7 +533,7 @@ const statementData = async (account) => {
     });
   }
   // manual items go in the same sheet, in date order
-  for (const c of await loadCharges(account)) lines.push({ date: `${c.charged_on}T12:00:00Z`, item: c.description, unit: c.unit_price, qty: c.quantity, ideas: 1, group: account, manual: true });
+  for (const c of await loadCharges(account)) lines.push({ date: `${c.charged_on}T12:00:00Z`, item: c.description, unit: c.unit_price, qty: c.quantity, ideas: c.ideas, group: account, manual: true });
   lines.sort((a, b) => new Date(a.date) - new Date(b.date));
   const payments = await loadPayments(account);
   const rentals = lines.reduce((s, l) => s + l.unit * l.qty * l.ideas, 0);
@@ -745,7 +745,7 @@ const accountBooks = async () => {
       .in('status', BILLABLE).order('start_time', { ascending: true }).limit(5000).then(must),
     loadAccounts(),
     sc.payments ? supabase.from('ministry_payments').select('account, amount').then(must) : [],
-    sc.charges ? supabase.from('ministry_charges').select('account, unit_price, quantity').then(must) : [],
+    sc.charges ? supabase.from('ministry_charges').select('account, unit_price, quantity, ideas').then(must) : [],
   ]);
   const books = new Map();
   const book = (a) => { if (!books.has(a)) books.set(a, { account: a, requests: [], rentals: 0, paid: 0 }); return books.get(a); };
@@ -756,7 +756,7 @@ const accountBooks = async () => {
     b.requests.push(r); b.rentals += Number(r.total_price || 0);
   }
   for (const p of pays || []) book(p.account).paid += Number(p.amount || 0);
-  for (const c of extra || []) { const b = book(c.account); const v = Number(c.unit_price || 0) * Number(c.quantity || 1); b.rentals += v; b.manual = (b.manual || 0) + v; }
+  for (const c of extra || []) { const b = book(c.account); const v = Number(c.unit_price || 0) * Number(c.quantity || 1) * Number(c.ideas || 1); b.rentals += v; b.manual = (b.manual || 0) + v; }
   for (const b of books.values()) {
     if (sc.payments) b.covered = coveredBy(b.requests, b.paid);
     else { // before the payments table exists: the old per-request «paid» flag
@@ -870,12 +870,14 @@ admin.post('/charges', ah(async (req, res) => {
   if (!Number.isFinite(unit) || unit < 0 || unit > 1000000) return fail(res, 400, 'السعر مش صحيح');
   const quantity = Number(b.quantity ?? 1);
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 9999) return fail(res, 400, 'العدد لازم يكون من 1 لـ 9999');
+  const ideas = Number(b.ideas ?? 1);
+  if (!Number.isInteger(ideas) || ideas < 1 || ideas > 99) return fail(res, 400, 'الفقرات لازم تكون من 1 لـ 99');
   const charged_on = /^\d{4}-\d{2}-\d{2}$/.test(String(b.charged_on || '')) ? b.charged_on : cairoToday();
   const note = String(b.note || '').trim().slice(0, 300) || null;
   const row = must(await supabase.from('ministry_charges')
-    .insert({ account, description, unit_price: unit, quantity, charged_on, note, created_by: req.user.id })
-    .select('id, account, description, unit_price, quantity, charged_on, note').single());
-  res.status(201).json({ ok: true, charge: { ...row, unit_price: Number(row.unit_price), amount: round2(Number(row.unit_price) * row.quantity) } });
+    .insert({ account, description, unit_price: unit, quantity, ideas, charged_on, note, created_by: req.user.id })
+    .select('id, account, description, unit_price, quantity, ideas, charged_on, note').single());
+  res.status(201).json({ ok: true, charge: { ...row, unit_price: Number(row.unit_price), amount: round2(Number(row.unit_price) * row.quantity * row.ideas) } });
 }));
 
 admin.delete('/charges/:id', ah(async (req, res) => {
