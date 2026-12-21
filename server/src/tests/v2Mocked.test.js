@@ -218,8 +218,8 @@ describe('v2 users and billing', () => {
     const res = await request(app).get('/api/admin/billing').set(authHeader('manager'));
     expect(res.status).toBe(200);
     expect(res.body.billing).toEqual([
-      { ministry: 'ابتدائي', due: 150, count: 2, rentals: 150, paid: 0, coordinators: ['أنكل مارك'] },
-      { ministry: 'إعدادي', due: 20, count: 1, rentals: 20, paid: 0, coordinators: [] },
+      { ministry: 'ابتدائي', due: 150, count: 2, rentals: 150, paid: 0, manual: 0, coordinators: ['أنكل مارك'] },
+      { ministry: 'إعدادي', due: 20, count: 1, rentals: 20, paid: 0, manual: 0, coordinators: [] },
     ]);
   });
 
@@ -288,7 +288,7 @@ describe('v2 ledger, history and me', () => {
       ministry_payments: ok([]),
     });
     const res = await request(app).get('/api/admin/billing').set(authHeader('manager'));
-    expect(res.body.billing).toEqual([{ ministry: 'ابتدائي يوم الجمعة', due: 25, count: 2, rentals: 25, paid: 0, coordinators: ['أنكل مينا'] }]);
+    expect(res.body.billing).toEqual([{ ministry: 'ابتدائي يوم الجمعة', due: 25, count: 2, rentals: 25, paid: 0, manual: 0, coordinators: ['أنكل مينا'] }]);
   });
 
   it('hides item history from servants', async () => {

@@ -108,7 +108,7 @@ function Billing({ say, onPaid }) {
         <p className="text-muted text-[15px] mb-2">{T('أمين الخدمة:', 'Coordinator:')} {b.coordinators.join('، ') || T('لم يُحدد', 'Not set')}</p>
         <p className="text-[14px] text-muted">{T('المطلوب سداده', 'Still due')}</p>
         <p className="text-3xl font-extrabold text-amber-700 mb-1">{money(b.due)}</p>
-        <p className="text-sm text-muted mb-3">{b.paid > 0 ? T(`مدفوع ${money(b.paid)} من ${money(b.rentals)} · `, `Paid ${money(b.paid)} of ${money(b.rentals)} · `) : ''}{b.count} {T('طلب غير مسدد', 'unpaid')}</p>
+        <p className="text-sm text-muted mb-3">{b.paid > 0 ? T(`مدفوع ${money(b.paid)} من ${money(b.rentals)} · `, `Paid ${money(b.paid)} of ${money(b.rentals)} · `) : ''}{b.count} {T('طلب غير مسدد', 'unpaid')}{b.manual > 0 ? T(` · شامل بنود يدوية ${money(b.manual)}`, ` · incl. manual items ${money(b.manual)}`) : ''}</p>
         <div className="grid gap-2">
           <Btn kind="ok" icon={Check} onClick={() => setSettle({ b, date: ymd(new Date()), note: '', amount: String(b.due) })}>{T('تم السداد', 'Mark as paid')}</Btn>
           <Btn kind="ghost" icon={FileXls} onClick={() => downloadStatement(b.ministry, say)}>{T('كشف الحساب Excel', 'Statement (Excel)')}</Btn>
@@ -188,6 +188,77 @@ function Payments({ say, gradegroups, version, onChanged }) {
       <div className="grid grid-cols-2 gap-2">
         <Btn kind="danger" icon={RotateCcw} disabled={busy} onClick={doUndo}>{T('أيوه، الغي السداد', 'Yes, undo')}</Btn>
         <Btn kind="soft" onClick={() => setUndo(null)}>{T('لأ، رجوع', 'No, go back')}</Btn>
+      </div>
+    </Modal>}
+  </>;
+}
+
+/** Manual items (not in the catalogue) billed to a ministry: they show in its account and the statement Excel, never on the website. */
+function Charges({ say, gradegroups, onChanged }) {
+  const blank = { description: '', unit_price: '', quantity: '1', charged_on: ymd(new Date()), note: '' };
+  const [list, setList] = useState(null), [acc, setAcc] = useState(''), [f, setF] = useState(blank), [del, setDel] = useState(null), [busy, setBusy] = useState(false);
+  const load = () => api('/admin/charges').then((r) => setList(r.charges)).catch((e) => say(e.message, 'warn'));
+  useEffect(() => { load(); }, []);
+  const accounts = [...new Set([...(gradegroups || []).map(accountOf), ...(list || []).map((c) => c.account)].filter(Boolean))];
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const shown = (list || []).filter((c) => !acc || c.account === acc);
+  const amount = Number(f.unit_price || 0) * Number(f.quantity || 0);
+  const add = async (e) => {
+    e.preventDefault();
+    if (!acc) return say(T('اختار الخدمة الأول', 'Pick the ministry first'), 'warn');
+    setBusy(true);
+    try {
+      await api('/admin/charges', { method: 'POST', body: { account: acc, description: f.description, unit_price: f.unit_price === '' ? '' : Number(f.unit_price), quantity: Number(f.quantity), charged_on: f.charged_on, note: f.note } });
+      say(T('اتضاف البند على حساب الخدمة', 'Item added to the account'));
+      setF({ ...blank, charged_on: f.charged_on }); load(); onChanged();
+    } catch (er) { say(er.message, 'warn'); }
+    setBusy(false);
+  };
+  const remove = async () => {
+    setBusy(true);
+    try { await api(`/admin/charges/${del.id}`, { method: 'DELETE' }); say(T('اتمسح البند', 'Item removed')); setDel(null); load(); onChanged(); }
+    catch (er) { say(er.message, 'warn'); }
+    setBusy(false);
+  };
+  if (!list) return <Spinner />;
+  return <>
+    <p className="text-[15px] text-muted mb-3">{T('أي حاجة مش موجودة في الموقع (مثلاً كابل اتشترى أو إصلاح): اكتبها هنا وهتظهر في حساب الخدمة وفي ملف الـ Excel، ومش هتظهر في أدوات الموقع.', 'Anything that is not on the site (a bought cable, a repair): add it here. It shows in the ministry account and the Excel statement, never in the catalogue.')}</p>
+    <label className="block mb-4"><span className="block font-bold mb-1">{T('الخدمة', 'Ministry')}</span>
+      <select className={inputCls} value={acc} onChange={(e) => setAcc(e.target.value)}>
+        <option value="">{T('اختار الخدمة', 'Pick a ministry')}</option>
+        {accounts.map((a) => <option key={a} value={a}>{a}</option>)}
+      </select></label>
+    <form onSubmit={add} className="rounded-2xl bg-white border border-line p-4 mb-5 grid gap-3 sm:grid-cols-2">
+      <div className="sm:col-span-2"><Field label={T('اسم البند', 'Item')}><input className={inputCls} required maxLength={120} value={f.description} onChange={set('description')} placeholder={T('مثلاً: كابل HDMI', 'e.g. HDMI cable')} /></Field></div>
+      <Field label={T('سعر الواحد (ج.م)', 'Unit price (EGP)')}><input className={inputCls} required type="number" inputMode="decimal" min="0" step="0.01" value={f.unit_price} onChange={set('unit_price')} /></Field>
+      <Field label={T('العدد', 'Quantity')}><input className={inputCls} required type="number" inputMode="numeric" min="1" max="9999" step="1" value={f.quantity} onChange={set('quantity')} /></Field>
+      <Field label={T('التاريخ', 'Date')}><input className={`${inputCls} min-w-0`} required type="date" value={f.charged_on} onChange={set('charged_on')} /></Field>
+      <Field label={T('ملاحظة (اختياري)', 'Note (optional)')}><input className={inputCls} maxLength={300} value={f.note} onChange={set('note')} /></Field>
+      <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-lg font-extrabold">{T('الإجمالي:', 'Total:')} {money(Number.isFinite(amount) ? amount : 0)}</p>
+        <Btn type="submit" icon={Plus} disabled={busy}>{T('إضافة على الحساب', 'Add to account')}</Btn>
+      </div>
+    </form>
+    {acc && <div className="mb-4"><Btn kind="dark" icon={FileXls} onClick={() => downloadStatement(acc, say)}>{T('كشف حساب الخدمة Excel', 'Ministry statement (Excel)')}</Btn></div>}
+    {shown.length ? <div className="bg-white rounded-2xl border border-line overflow-x-auto">
+      <table className="w-full text-[16px] min-w-[640px]">
+        <thead><tr className="bg-sand text-muted">{[T('التاريخ', 'Date'), T('الخدمة', 'Ministry'), T('البند', 'Item'), T('العدد', 'Qty'), T('الإجمالي', 'Total'), ''].map((h, k) => <th key={k} className="text-start p-3 font-bold">{h}</th>)}</tr></thead>
+        <tbody>{shown.map((c) => <tr key={c.id} className="border-t border-line">
+          <td className="p-3 whitespace-nowrap">{fmtShort(c.charged_on)}</td>
+          <td className="p-3 font-bold">{c.account}</td>
+          <td className="p-3">{c.description}{c.note ? <span className="block text-[13px] text-muted">{c.note}</span> : null}</td>
+          <td className="p-3 whitespace-nowrap">{c.quantity} × {money(c.unit_price)}</td>
+          <td className="p-3 font-extrabold whitespace-nowrap">{money(c.amount)}</td>
+          <td className="p-3"><Btn kind="ghost" icon={Trash2} className="!min-h-[44px] !text-bad whitespace-nowrap" onClick={() => setDel(c)}>{T('مسح', 'Remove')}</Btn></td>
+        </tr>)}
+        <tr className="border-t-2 border-line bg-sand font-extrabold"><td className="p-3" colSpan={4}>{T('الإجمالي', 'Total')}</td><td className="p-3 whitespace-nowrap">{money(shown.reduce((t, c) => t + c.amount, 0))}</td><td /></tr></tbody>
+      </table>
+    </div> : <p className="text-muted">{T('مفيش بنود يدوية لسه.', 'No manual items yet.')}</p>}
+    {del && <Modal title={T('مسح بند', 'Remove item')} onClose={() => setDel(null)}>
+      <p className="text-lg mb-5">{T('متأكد إنك عايز تمسح', 'Remove')} <b>{del.description}</b> ({money(del.amount)}) {T('من حساب', 'from')} <b>{del.account}</b>؟</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Btn kind="danger" icon={Trash2} disabled={busy} onClick={remove}>{T('أيوه، امسح', 'Yes, remove')}</Btn>
+        <Btn kind="soft" onClick={() => setDel(null)}>{T('لأ، رجوع', 'No, go back')}</Btn>
       </div>
     </Modal>}
   </>;
@@ -360,7 +431,7 @@ export default function Admin({ me, items, gradegroups, schemaReady, say, onAdd,
   const [tab, setTab] = useState('orders');
   const [payVersion, setPayVersion] = useState(0);
   const tabs = [['orders', T('الطلبات', 'Bookings'), ClipboardList], ['items', T('الأدوات', 'Items'), Package], ['billing', T('حسابات الخدمات', 'Ministry accounts'), Receipt],
-    ['payments', T('المدفوعات', 'Payments'), Wallet], ['tools', T('وسائل مطلوبة', 'Tool requests'), MessageCircle], ['users', T('المستخدمين', 'Users'), Users]];
+    ['payments', T('المدفوعات', 'Payments'), Wallet], ['charges', T('بنود يدوية', 'Manual items'), Plus], ['tools', T('وسائل مطلوبة', 'Tool requests'), MessageCircle], ['users', T('المستخدمين', 'Users'), Users]];
   const activeCount = (items || []).filter((it) => it.is_active !== false).length;
   return (
     <section className="max-w-[1240px] mx-auto px-4 py-6">
@@ -378,6 +449,7 @@ export default function Admin({ me, items, gradegroups, schemaReady, say, onAdd,
       {tab === 'orders' && <Requests say={say} onChanged={onChanged} onOpen={onOpen} version={version} />}
       {tab === 'items' && <ItemsTable items={items} onEdit={onEdit} onDelete={onDelete} onRestore={onRestore} onHistory={onHistory} />}
       {tab === 'billing' && <Billing say={say} onPaid={() => setPayVersion((v) => v + 1)} />}
+      {tab === 'charges' && <Charges say={say} gradegroups={gradegroups} onChanged={() => setPayVersion((v) => v + 1)} />}
       {tab === 'payments' && <Payments say={say} gradegroups={gradegroups} version={payVersion} onChanged={() => setPayVersion((v) => v + 1)} />}
       {tab === 'tools' && <ToolRequests say={say} />}
       {tab === 'users' && <UsersTable me={me} say={say} gradegroups={gradegroups} />}

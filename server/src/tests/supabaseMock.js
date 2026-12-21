@@ -35,6 +35,8 @@ export function mockTables(supabase, tables) {
   const calls = {};
   return vi.spyOn(supabase, 'from').mockImplementation((name) => {
     const entry = tables[name];
+    // manual charges are optional: tests that do not care about them see none
+    if (!entry && name === 'ministry_charges') return fakeQuery({ data: [], error: null });
     if (!entry) throw new Error(`Unexpected table in test: ${name}`);
     const list = Array.isArray(entry) ? entry : [entry];
     const index = calls[name] || 0;

@@ -22,6 +22,7 @@ const COLUMNS = {
   toolRequests: ['tool_requests', 'id'],
   ideas: ['request_items', 'ideas'],
   contactTitle: ['users', 'contact_title'],
+  charges: ['ministry_charges', 'id'],
 };
 const FULL = Object.fromEntries(Object.keys(COLUMNS).map((k) => [k, true]));
 
