@@ -15,11 +15,24 @@ const STATUS_COLORS = {
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
 /**
- * Format a date string as "Mon DD YYYY, HH:MM AM/PM"
+ * Escape untrusted text before interpolating it into HTML email bodies.
+ */
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Format a date string as "Mon DD, YYYY, HH:MM AM/PM" in Cairo time (Africa/Cairo).
  */
 function fmtDate(dateStr) {
   const d = new Date(dateStr);
   return d.toLocaleString('en-US', {
+    timeZone: 'Africa/Cairo',
     month: 'short',
     day: '2-digit',
     year: 'numeric',
@@ -35,7 +48,7 @@ function fmtDate(dateStr) {
 function statusBadge(status) {
   const s = status.toLowerCase();
   const colors = STATUS_COLORS[s] || { bg: '#f3f4f6', color: '#374151' };
-  const label = s.charAt(0).toUpperCase() + s.slice(1);
+  const label = escapeHtml(s.charAt(0).toUpperCase() + s.slice(1));
   return `<span style="background:${colors.bg};color:${colors.color};padding:3px 10px;border-radius:12px;font-size:13px;font-weight:600;">${label}</span>`;
 }
 
@@ -62,7 +75,7 @@ function wrapHtml(bodyContent) {
  */
 function itemsList(items) {
   return `<ul style="margin:8px 0;padding-left:20px;">
-${items.map(i => `    <li>${i.name} &times; ${i.quantity_requested}</li>`).join('\n')}
+${items.map(i => `    <li>${escapeHtml(i.name)} &times; ${escapeHtml(i.quantity_requested)}</li>`).join('\n')}
   </ul>`;
 }
 
@@ -72,7 +85,7 @@ ${items.map(i => `    <li>${i.name} &times; ${i.quantity_requested}</li>`).join(
 function conflictsList(conflicts) {
   if (!conflicts || conflicts.length === 0) return '';
   return `<ul style="margin:8px 0;padding-left:20px;">
-${conflicts.map(c => `    <li><strong>${c.item_name}</strong>: requested ${c.requested}, only ${c.available} available</li>`).join('\n')}
+${conflicts.map(c => `    <li><strong>${escapeHtml(c.item_name)}</strong>: requested ${escapeHtml(c.requested)}, only ${escapeHtml(c.available)} available</li>`).join('\n')}
   </ul>`;
 }
 
@@ -146,11 +159,11 @@ async function notifyManagersNewRequest(request, requester, managers, items) {
   const body = wrapHtml(`
     <p style="margin:0 0 16px;">A new reservation request has been submitted.</p>
     <table style="width:100%;border-collapse:collapse;margin-bottom:16px;">
-      <tr><td style="padding:4px 8px;font-weight:600;">Requester:</td><td style="padding:4px 8px;">${requester.full_name} &mdash; ${requester.phone || 'N/A'}</td></tr>
-      <tr><td style="padding:4px 8px;font-weight:600;">Grade Group:</td><td style="padding:4px 8px;">${getGradegroupValue(request, requester)}</td></tr>
-      <tr><td style="padding:4px 8px;font-weight:600;">From:</td><td style="padding:4px 8px;">${fmtDate(request.start_time)}</td></tr>
-      <tr><td style="padding:4px 8px;font-weight:600;">To:</td><td style="padding:4px 8px;">${fmtDate(request.end_time)}</td></tr>
-      <tr><td style="padding:4px 8px;font-weight:600;">Notes:</td><td style="padding:4px 8px;">${request.notes || 'None'}</td></tr>
+      <tr><td style="padding:4px 8px;font-weight:600;">Requester:</td><td style="padding:4px 8px;">${escapeHtml(requester.full_name)} &mdash; ${escapeHtml(requester.phone || 'N/A')}</td></tr>
+      <tr><td style="padding:4px 8px;font-weight:600;">Grade Group:</td><td style="padding:4px 8px;">${escapeHtml(getGradegroupValue(request, requester))}</td></tr>
+      <tr><td style="padding:4px 8px;font-weight:600;">From:</td><td style="padding:4px 8px;">${escapeHtml(fmtDate(request.start_time))}</td></tr>
+      <tr><td style="padding:4px 8px;font-weight:600;">To:</td><td style="padding:4px 8px;">${escapeHtml(fmtDate(request.end_time))}</td></tr>
+      <tr><td style="padding:4px 8px;font-weight:600;">Notes:</td><td style="padding:4px 8px;">${escapeHtml(request.notes || 'None')}</td></tr>
       <tr><td style="padding:4px 8px;font-weight:600;">Status:</td><td style="padding:4px 8px;">${statusBadge(status)}</td></tr>
     </table>
     <p style="margin:0 0 4px;font-weight:600;">Items Requested:</p>
@@ -158,7 +171,7 @@ async function notifyManagersNewRequest(request, requester, managers, items) {
     ${conflictsHtml}
   `);
 
-  const subject = `New Reservation Request from ${requester.full_name}`;
+  const subject = `New Reservation Request from ${String(requester.full_name || '').replace(/[\r\n]+/g, ' ')}`;
 
   // Send manager emails sequentially with a small delay to avoid Gmail rate limiting
   for (let i = 0; i < managers.length; i++) {
@@ -204,14 +217,14 @@ async function notifyRequesterRequestCreated(request, requester, items) {
   }
 
   const body = wrapHtml(`
-    <p style="margin:0 0 16px;">Hi ${requester.full_name},</p>
+    <p style="margin:0 0 16px;">Hi ${escapeHtml(requester.full_name)},</p>
     <p style="margin:0 0 16px;">Your reservation request has been submitted successfully.</p>
     <table style="width:100%;border-collapse:collapse;margin-bottom:16px;">
       <tr><td style="padding:4px 8px;font-weight:600;">Status:</td><td style="padding:4px 8px;">${statusBadge(status)}</td></tr>
-      <tr><td style="padding:4px 8px;font-weight:600;">Grade Group:</td><td style="padding:4px 8px;">${getGradegroupValue(request, requester)}</td></tr>
-      <tr><td style="padding:4px 8px;font-weight:600;">From:</td><td style="padding:4px 8px;">${fmtDate(request.start_time)}</td></tr>
-      <tr><td style="padding:4px 8px;font-weight:600;">To:</td><td style="padding:4px 8px;">${fmtDate(request.end_time)}</td></tr>
-      <tr><td style="padding:4px 8px;font-weight:600;">Notes:</td><td style="padding:4px 8px;">${request.notes || 'None'}</td></tr>
+      <tr><td style="padding:4px 8px;font-weight:600;">Grade Group:</td><td style="padding:4px 8px;">${escapeHtml(getGradegroupValue(request, requester))}</td></tr>
+      <tr><td style="padding:4px 8px;font-weight:600;">From:</td><td style="padding:4px 8px;">${escapeHtml(fmtDate(request.start_time))}</td></tr>
+      <tr><td style="padding:4px 8px;font-weight:600;">To:</td><td style="padding:4px 8px;">${escapeHtml(fmtDate(request.end_time))}</td></tr>
+      <tr><td style="padding:4px 8px;font-weight:600;">Notes:</td><td style="padding:4px 8px;">${escapeHtml(request.notes || 'None')}</td></tr>
     </table>
     <p style="margin:0 0 4px;font-weight:600;">Items Requested:</p>
     ${itemsList(items)}
@@ -257,14 +270,14 @@ async function notifyRequesterStatusChange(request, requester, items, changedBy)
   }
 
   const body = wrapHtml(`
-    <p style="margin:0 0 16px;">Hi ${requester.full_name},</p>
+    <p style="margin:0 0 16px;">Hi ${escapeHtml(requester.full_name)},</p>
     <p style="margin:0 0 16px;">Your reservation request status has been updated.</p>
     <table style="width:100%;border-collapse:collapse;margin-bottom:16px;">
       <tr><td style="padding:4px 8px;font-weight:600;">New Status:</td><td style="padding:4px 8px;">${statusBadge(status)}</td></tr>
-      <tr><td style="padding:4px 8px;font-weight:600;">Updated by:</td><td style="padding:4px 8px;">${changedBy.full_name}</td></tr>
-      <tr><td style="padding:4px 8px;font-weight:600;">Grade Group:</td><td style="padding:4px 8px;">${getGradegroupValue(request, requester)}</td></tr>
-      <tr><td style="padding:4px 8px;font-weight:600;">From:</td><td style="padding:4px 8px;">${fmtDate(request.start_time)}</td></tr>
-      <tr><td style="padding:4px 8px;font-weight:600;">To:</td><td style="padding:4px 8px;">${fmtDate(request.end_time)}</td></tr>
+      <tr><td style="padding:4px 8px;font-weight:600;">Updated by:</td><td style="padding:4px 8px;">${escapeHtml(changedBy.full_name)}</td></tr>
+      <tr><td style="padding:4px 8px;font-weight:600;">Grade Group:</td><td style="padding:4px 8px;">${escapeHtml(getGradegroupValue(request, requester))}</td></tr>
+      <tr><td style="padding:4px 8px;font-weight:600;">From:</td><td style="padding:4px 8px;">${escapeHtml(fmtDate(request.start_time))}</td></tr>
+      <tr><td style="padding:4px 8px;font-weight:600;">To:</td><td style="padding:4px 8px;">${escapeHtml(fmtDate(request.end_time))}</td></tr>
     </table>
     <p style="margin:0 0 4px;font-weight:600;">Items:</p>
     ${itemsList(items)}
@@ -288,7 +301,7 @@ async function sendNewRequestEmails(requestId, requestData, requesterId, request
 
   try {
     const [managersResult, requesterResult, itemNamesResult] = await Promise.all([
-      supabase.from('users').select('id, full_name, gmail, phone, gradegroup').eq('role', 'manager'),
+      supabase.from('users').select('id, full_name, gmail, phone, gradegroup, is_active').eq('role', 'manager'),
       supabase.from('users').select('id, full_name, gmail, phone, gradegroup').eq('id', requesterId).single(),
       supabase.from('items').select('id, name').in('id', requestedItems.map((item) => item.item_id)),
     ]);
@@ -297,6 +310,7 @@ async function sendNewRequestEmails(requestId, requestData, requesterId, request
       throw managersResult.error || requesterResult.error || itemNamesResult.error;
     }
 
+    const activeManagers = (managersResult.data || []).filter((m) => m.is_active !== false);
     const requester = requesterResult.data;
     const itemNameMap = Object.fromEntries(
       (itemNamesResult.data || []).map((item) => [item.id, item.name])
@@ -307,7 +321,7 @@ async function sendNewRequestEmails(requestId, requestData, requesterId, request
     }));
 
     await Promise.all([
-      notifyManagersNewRequest(requestData, requester, managersResult.data || [], emailItems),
+      notifyManagersNewRequest(requestData, requester, activeManagers, emailItems),
       notifyRequesterRequestCreated(requestData, requester, emailItems),
     ]);
   } catch (err) {
@@ -362,6 +376,7 @@ async function sendStatusChangeEmails(requestId, request, changedById) {
 }
 
 module.exports = {
+  escapeHtml,
   isValidEmail,
   fmtDate,
   notifyManagersNewRequest,

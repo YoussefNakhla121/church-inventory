@@ -122,4 +122,17 @@ describe('manual items billed to a ministry account', () => {
     expect(res.body.lines.find((l) => l.item === 'سماعة')).toEqual(expect.objectContaining({ unit: 50, qty: 1, ideas: 2 }));
     expect(res.body.totals.rentals).toBe(100 + 50);
   });
+
+  it('expands the Excel summary SUM ranges past default caps when there are many rows', async () => {
+    const ExcelJS = require('exceljs');
+    const { statementWorkbook } = require('../utils/statement');
+    const lines = Array.from({ length: 2010 }, (_, k) => ({ date: '2026-12-01T10:00:00Z', item: `Item ${k}`, unit: 10, qty: 1, ideas: 1 }));
+    const payments = Array.from({ length: 505 }, () => ({ paid_on: '2026-12-02', amount: 1 }));
+    const buf = await statementWorkbook({ account: ACCOUNT, lines, payments });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buf);
+    const sum = wb.getWorksheet('كشف الحساب');
+    expect(sum.getCell('B2').value.formula).toBe("SUM('الإيجارات'!$F$2:$F$2011)-SUM('المدفوعات'!$B$2:$B$506)");
+    expect(sum.getCell('B2').value.result).toBe(2010 * 10 - 505);
+  });
 });

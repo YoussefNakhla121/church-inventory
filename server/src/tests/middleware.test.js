@@ -1,12 +1,22 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { createRequire } from 'module';
 import jwt from 'jsonwebtoken';
+import { fakeQuery, mockTables } from './supabaseMock';
+
+process.env.SUPABASE_URL = 'http://localhost:54321';
+process.env.SUPABASE_SERVICE_KEY = 'fake-key';
 
 const require = createRequire(import.meta.url);
 const auth = require('../middleware/auth');
 const requireManager = require('../middleware/requireManager');
+const supabase = require('../config/supabase');
 
 const JWT_SECRET = 'middleware-test-secret';
+
+afterEach(() => {
+  delete process.env.AUTH_DB_CHECK;
+  vi.restoreAllMocks();
+});
 
 const createResponse = () => {
   const response = {
@@ -89,6 +99,59 @@ describe('auth middleware', () => {
     expect(req.user).toMatchObject(user);
     expect(nextCalls).toBe(1);
     expect(res.statusCode).toBeUndefined();
+  });
+
+  it('rejects deactivated users when DB check is enabled', async () => {
+    process.env.AUTH_DB_CHECK = '1';
+    mockTables(supabase, {
+      users: fakeQuery({ data: { id: 'user-1', role: 'manager', is_active: false }, error: null }),
+    });
+    const token = jwt.sign({ id: 'user-1', role: 'manager' }, JWT_SECRET);
+    const req = { headers: { authorization: `Bearer ${token}` } };
+    const res = createResponse();
+    let nextCalls = 0;
+
+    await auth(req, res, () => { nextCalls += 1; });
+
+    expect(res.statusCode).toBe(401);
+    expect(res.body).toEqual({ error: 'Invalid token' });
+    expect(nextCalls).toBe(0);
+  });
+
+  it('rejects deleted/missing users when DB check is enabled', async () => {
+    process.env.AUTH_DB_CHECK = '1';
+    mockTables(supabase, {
+      users: fakeQuery({ data: null, error: null }),
+    });
+    const token = jwt.sign({ id: 'gone-user', role: 'manager' }, JWT_SECRET);
+    const req = { headers: { authorization: `Bearer ${token}` } };
+    const res = createResponse();
+
+    await auth(req, res, () => {});
+
+    expect(res.statusCode).toBe(401);
+  });
+
+  it('refreshes role from DB so a demoted manager is blocked by requireManager', async () => {
+    process.env.AUTH_DB_CHECK = '1';
+    const row = { id: 'user-1', gmail: 'M@Example.com', role: 'requester', is_active: true };
+    mockTables(supabase, { users: fakeQuery({ data: row, error: null }) });
+    const token = jwt.sign({ id: 'user-1', role: 'manager' }, JWT_SECRET);
+    const req = { headers: { authorization: `Bearer ${token}` } };
+    const res = createResponse();
+    let nextCalls = 0;
+
+    await auth(req, res, () => { nextCalls += 1; });
+
+    expect(nextCalls).toBe(1);
+    expect(req.user.role).toBe('requester');
+    expect(req.user.gmail).toBe('m@example.com');
+    expect(req.me).toBe(row);
+
+    const mgrRes = createResponse();
+    requireManager(req, mgrRes, () => { nextCalls += 1; });
+    expect(mgrRes.statusCode).toBe(403);
+    expect(nextCalls).toBe(1);
   });
 });
 
