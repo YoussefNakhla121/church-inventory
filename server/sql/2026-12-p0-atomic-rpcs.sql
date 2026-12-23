@@ -171,7 +171,7 @@ begin
     select coalesce(i.price, 0) into v_unit from public.items i where i.id = e.item_id;
     v_unit := round(v_unit * v_hours, 2);
     v_total := v_total + (v_unit * e.qty);
-    v_lesson_ids := case when e.lesson_ids is not null and array_length(e.lesson_ids, 1) > 0 then e.lesson_ids else null end;
+    v_lesson_ids := case when e.lesson_ids is not null and array_length(e.lesson_ids, 1) > 0 then e.lesson_ids else '{}'::uuid[] end;
 
     insert into public.request_items (request_id, item_id, quantity_requested, unit_price, lesson_ids)
     values (v_req_id, e.item_id, e.qty, v_unit, v_lesson_ids);
@@ -325,7 +325,7 @@ begin
         v_unit := round(coalesce(v_fresh, 0) * coalesce(e.ideas, v_hours), 2);
 
         insert into public.request_items (request_id, item_id, quantity_requested, unit_price, ideas, lesson_ids)
-        values (p_request_id, e.item_id, e.qty, v_unit, e.ideas, e.lesson_ids);
+        values (p_request_id, e.item_id, e.qty, v_unit, e.ideas, coalesce(e.lesson_ids, '{}'::uuid[]));
       end if;
 
       v_total := v_total + (v_unit * e.qty);
