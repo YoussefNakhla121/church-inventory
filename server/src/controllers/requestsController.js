@@ -8,6 +8,7 @@ const { invalidateAvailability } = require('../utils/cacheKeys');
 const { calculateTotalPrice, billableHours } = require('../utils/pricing');
 const { schema } = require('../utils/schema');
 const { photoUrl } = require('../utils/storage');
+const { useAtomicRpcs, isMissingRpc } = require('../utils/rpc');
 
 // All valid statuses a manager can assign
 const VALID_STATUSES = ['approved', 'prepared', 'completed', 'cancelled', 'rejected'];
@@ -116,20 +117,51 @@ const createRequest = async (req, res) => {
       }
     }
 
-    // ── Call Supabase RPC (handles availability check + insertion atomically) ─
-    const { data, error } = await supabase.rpc('create_request', {
-      p_requester_id: req.user.id,
-      p_start_time: start.toISOString(),
-      p_end_time: end.toISOString(),
-      p_notes: notes || null,
-      p_items: items.map((i) => ({ item_id: i.item_id, quantity_requested: i.quantity_requested })),
-      p_gradegroup: gradegroup ?? null,
-    });
+    // ── Call atomic create_request_v2 RPC (stock check + insert + pricing + lessons) ─
+    let data = null;
+    let error = null;
+    let handledAtomically = false;
+
+    if (useAtomicRpcs()) {
+      const v2Res = await supabase.rpc('create_request_v2', {
+        p_requester_id: req.user.id,
+        p_start_time: start.toISOString(),
+        p_end_time: end.toISOString(),
+        p_notes: notes || null,
+        p_items: items.map((i) => ({
+          item_id: i.item_id,
+          quantity_requested: i.quantity_requested,
+          ...(Array.isArray(i.lesson_ids) && i.lesson_ids.length ? { lesson_ids: i.lesson_ids } : {}),
+        })),
+        p_gradegroup: gradegroup ?? null,
+      });
+
+      if (!isMissingRpc(v2Res.error)) {
+        data = v2Res.data;
+        error = v2Res.error;
+        handledAtomically = true;
+      }
+    }
+
+    if (!handledAtomically) {
+      ({ data, error } = await supabase.rpc('create_request', {
+        p_requester_id: req.user.id,
+        p_start_time: start.toISOString(),
+        p_end_time: end.toISOString(),
+        p_notes: notes || null,
+        p_items: items.map((i) => ({ item_id: i.item_id, quantity_requested: i.quantity_requested })),
+        p_gradegroup: gradegroup ?? null,
+      }));
+    }
 
     if (error) return res.status(500).json({ error: error.message });
 
-    // ── Calculate and persist total_price for approved requests ──────────────
-    if (data.success && data.request_id) {
+    if (handledAtomically && data?.code === 'invalid_lesson') {
+      return res.status(400).json({ error: data.error || 'Invalid lesson for this item' });
+    }
+
+    // ── Legacy fallback: persist prices & lessons separately if RPC v2 isn't migrated ─
+    if (!handledAtomically && data.success && data.request_id) {
       try {
         // Fetch prices for all requested items
         const itemIds = items.map((i) => i.item_id);
@@ -167,8 +199,8 @@ const createRequest = async (req, res) => {
       }
     }
 
-    // Remember which lesson(s) each item was taken for
-    if (data.success && data.request_id && lessonPicks.length && (await schema()).orderLessons) {
+    // Remember which lesson(s) each item was taken for (legacy fallback)
+    if (!handledAtomically && data.success && data.request_id && lessonPicks.length && (await schema()).orderLessons) {
       try {
         await Promise.all(lessonPicks.map((i) => supabase.from('request_items')
           .update({ lesson_ids: i.lesson_ids })

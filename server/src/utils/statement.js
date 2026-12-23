@@ -46,8 +46,13 @@ async function statementWorkbook({ account, lines, payments }) {
   wb.creator = 'خدمة وسائل الإيضاح';
   wb.created = new Date();
 
-  const rentTotal = lines.reduce((s, l) => s + Number(l.unit || 0) * Number(l.qty || 0) * Number(l.ideas || 1), 0);
-  const payTotal = payments.reduce((s, p) => s + Number(p.amount || 0), 0);
+  const sorted = [...lines].sort((a, b) => new Date(a.date) - new Date(b.date));
+  const paySorted = [...payments].sort((a, b) => String(a.paid_on).localeCompare(String(b.paid_on)));
+  const lastRent = Math.max(RENT_ROWS, sorted.length + 1);
+  const lastPay = Math.max(PAY_ROWS, paySorted.length + 1);
+
+  const rentTotal = sorted.reduce((s, l) => s + Number(l.unit || 0) * Number(l.qty || 0) * Number(l.ideas || 1), 0);
+  const payTotal = paySorted.reduce((s, p) => s + Number(p.amount || 0), 0);
 
   // ── كشف الحساب ─────────────────────────────────────────────────────────
   const sum = wb.addWorksheet('كشف الحساب', { views: [{ rightToLeft: true }] });
@@ -57,7 +62,7 @@ async function statementWorkbook({ account, lines, payments }) {
   head(sum.getCell('B1'), null, 20);
   body(sum.getCell('A2'), 'المطلوب سداده (جنيه)', { size: 20, align: 'right', bold: true });
   body(sum.getCell('B2'), {
-    formula: `SUM('الإيجارات'!$F$2:$F$${RENT_ROWS})-SUM('المدفوعات'!$B$2:$B$${PAY_ROWS})`,
+    formula: `SUM('الإيجارات'!$F$2:$F$${lastRent})-SUM('المدفوعات'!$B$2:$B$${lastPay})`,
     result: rentTotal - payTotal,
   }, { size: 20, fmt: '#,##0;[Red]\\-#,##0', bold: true });
   sum.getRow(1).height = 30;
@@ -68,8 +73,6 @@ async function statementWorkbook({ account, lines, payments }) {
   [34.14, 34, 20, 14, 14, 20].forEach((w, i) => { rent.getColumn(i + 1).width = w; });
   ['التاريخ', 'الصنف', 'سعر الوحدة', 'العدد', 'الفقرات', 'الإجمالي'].forEach((h, i) => head(rent.getCell(1, i + 1), h, 20));
   rent.getRow(1).height = 30;
-  const sorted = [...lines].sort((a, b) => new Date(a.date) - new Date(b.date));
-  const lastRent = Math.max(RENT_ROWS, sorted.length + 1);
   for (let r = 2; r <= lastRent; r++) {
     const l = sorted[r - 2];
     const o = { size: 15 };
@@ -91,8 +94,6 @@ async function statementWorkbook({ account, lines, payments }) {
   head(pay.getCell('A1'), 'التاريخ', 17);
   head(pay.getCell('B1'), 'المبلغ', 17);
   pay.getRow(1).height = 26;
-  const paySorted = [...payments].sort((a, b) => String(a.paid_on).localeCompare(String(b.paid_on)));
-  const lastPay = Math.max(1000, paySorted.length + 1);
   for (let r = 2; r <= lastPay; r++) {
     const p = paySorted[r - 2];
     body(pay.getCell(r, 1), p ? dayOf(p.paid_on) : null, { size: 17, fmt: 'dd/mm/yyyy' });

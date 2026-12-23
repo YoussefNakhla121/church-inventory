@@ -23,6 +23,7 @@ const { schema, MIGRATION_MESSAGE } = require('../utils/schema');
 const { statementWorkbook, paymentsWorkbook } = require('../utils/statement');
 const { billableHours } = require('../utils/pricing');
 const { sortCatalog } = require('../utils/catalogOrder');
+const { useAtomicRpcs, isMissingRpc } = require('../utils/rpc');
 
 const router = express.Router();
 
@@ -372,46 +373,75 @@ router.patch('/requests/:id/edit', auth, ah(async (req, res) => {
       items.push({ item_id: i.item_id, quantity: qty, lesson_ids: lessons, ideas });
     }
   }
-  if (items) {
-    const { data: out, error } = await supabase.rpc('edit_request_items', {
+  let handledAtomically = false;
+  if (useAtomicRpcs()) {
+    const v2Res = await supabase.rpc('edit_request_items_v2', {
       p_request_id: r.id,
-      p_items: items.map((i) => ({ item_id: i.item_id, quantity: i.quantity })),
+      p_items: items
+        ? items.map((i) => ({
+            item_id: i.item_id,
+            quantity: i.quantity,
+            ...(i.ideas !== null && i.ideas !== undefined ? { ideas: i.ideas } : {}),
+            ...(i.lesson_ids ? { lesson_ids: i.lesson_ids } : {}),
+          }))
+        : null,
       p_check: true,
       ...(timeChanged ? { p_start: newStart.toISOString(), p_end: newEnd.toISOString() } : {}),
+      ...(account ? { p_gradegroup: account } : {}),
     });
-    if (error) throw error;
-    if (!out?.ok) {
-      if (out?.error === 'conflict') return fail(res, 409, 'مفيش كمية كفاية من بعض الأدوات في وقت الطلب ده', { conflicts: out.conflicts || [] });
-      return fail(res, 400, out?.error || 'Could not edit the request');
+    if (!isMissingRpc(v2Res.error)) {
+      if (v2Res.error) throw v2Res.error;
+      const out = v2Res.data;
+      if (!out?.ok) {
+        if (out?.error === 'conflict') return fail(res, 409, 'مفيش كمية كفاية من بعض الأدوات في وقت الطلب ده', { conflicts: out.conflicts || [] });
+        return fail(res, 400, out?.error || 'Could not edit the request');
+      }
+      handledAtomically = true;
     }
   }
 
-  // price per line: keep the stored unit price of lines that were already there, price the new ones now
-  const patch = {};
-  if (account) patch.gradegroup = account;
-  if (items) {
-    const hours = billableHours(timeChanged ? newStart : new Date(r.start_time), timeChanged ? newEnd : new Date(r.end_time));
-    const lines = must(await supabase.from('request_items').select(`id, item_id, quantity_requested${sc.unitPrice ? ', unit_price' : ''}${sc.ideas ? ', ideas' : ''}, items ( price )`).eq('request_id', r.id)) || [];
-    let total = 0;
-    await Promise.all(lines.map(async (l) => {
-      const price = Number(l.items?.price || 0);
-      const ideas = items.find((i) => i.item_id === l.item_id)?.ideas;
-      // «فكرة / فكرتين»: the servant sets the billing units of this line, so it is priced by them
-      // (a line that already had ideas keeps them when the time moves; the others follow the new hours)
-      const fresh = Math.round(price * (ideas || l.ideas || hours) * 100) / 100;
-      const reprice = ideas || l.unit_price == null || (timeChanged && !l.ideas);
-      const unit = reprice ? fresh : Number(l.unit_price);
-      total += unit * l.quantity_requested;
-      const upd = {};
-      if (ideas) upd.ideas = ideas;
-      if (reprice && sc.unitPrice) upd.unit_price = fresh;
-      const picked = items.find((i) => i.item_id === l.item_id)?.lesson_ids;
-      if (sc.orderLessons && picked) upd.lesson_ids = picked;
-      if (Object.keys(upd).length) must(await supabase.from('request_items').update(upd).eq('id', l.id));
-    }));
-    patch.total_price = Math.round(total * 100) / 100;
+  if (!handledAtomically) {
+    if (items) {
+      const { data: out, error } = await supabase.rpc('edit_request_items', {
+        p_request_id: r.id,
+        p_items: items.map((i) => ({ item_id: i.item_id, quantity: i.quantity })),
+        p_check: true,
+        ...(timeChanged ? { p_start: newStart.toISOString(), p_end: newEnd.toISOString() } : {}),
+      });
+      if (error) throw error;
+      if (!out?.ok) {
+        if (out?.error === 'conflict') return fail(res, 409, 'مفيش كمية كفاية من بعض الأدوات في وقت الطلب ده', { conflicts: out.conflicts || [] });
+        return fail(res, 400, out?.error || 'Could not edit the request');
+      }
+    }
+
+    // price per line: keep the stored unit price of lines that were already there, price the new ones now
+    const patch = {};
+    if (account) patch.gradegroup = account;
+    if (items) {
+      const hours = billableHours(timeChanged ? newStart : new Date(r.start_time), timeChanged ? newEnd : new Date(r.end_time));
+      const lines = must(await supabase.from('request_items').select(`id, item_id, quantity_requested${sc.unitPrice ? ', unit_price' : ''}${sc.ideas ? ', ideas' : ''}, items ( price )`).eq('request_id', r.id)) || [];
+      let total = 0;
+      await Promise.all(lines.map(async (l) => {
+        const price = Number(l.items?.price || 0);
+        const ideas = items.find((i) => i.item_id === l.item_id)?.ideas;
+        // «فكرة / فكرتين»: the servant sets the billing units of this line, so it is priced by them
+        // (a line that already had ideas keeps them when the time moves; the others follow the new hours)
+        const fresh = Math.round(price * (ideas || l.ideas || hours) * 100) / 100;
+        const reprice = ideas || l.unit_price == null || (timeChanged && !l.ideas);
+        const unit = reprice ? fresh : Number(l.unit_price);
+        total += unit * l.quantity_requested;
+        const upd = {};
+        if (ideas) upd.ideas = ideas;
+        if (reprice && sc.unitPrice) upd.unit_price = fresh;
+        const picked = items.find((i) => i.item_id === l.item_id)?.lesson_ids;
+        if (sc.orderLessons && picked) upd.lesson_ids = picked;
+        if (Object.keys(upd).length) must(await supabase.from('request_items').update(upd).eq('id', l.id));
+      }));
+      patch.total_price = Math.round(total * 100) / 100;
+    }
+    if (Object.keys(patch).length) must(await supabase.from('requests').update(patch).eq('id', r.id));
   }
-  if (Object.keys(patch).length) must(await supabase.from('requests').update(patch).eq('id', r.id));
   invalidateAvailability();
 
   const cols = requestSelect(sc);
@@ -805,10 +835,43 @@ admin.post('/billing/settle', ah(async (req, res) => {
   if (!sc) return;
   const paidOn = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body?.paid_on || '')) ? req.body.paid_on : cairoToday();
   const note = String(req.body?.note || '').trim().slice(0, 300) || null;
+  const raw = req.body?.amount;
+  const hasAmount = raw !== undefined && raw !== null && raw !== '';
+  const parsedAmount = hasAmount ? round2(raw) : null;
+  if (hasAmount && (!Number.isFinite(parsedAmount) || parsedAmount <= 0)) {
+    return fail(res, 400, 'المبلغ لازم يكون أكبر من صفر');
+  }
+
+  if (sc.payments && useAtomicRpcs()) {
+    const rpcRes = await supabase.rpc('settle_ministry_payment', {
+      p_account: g,
+      p_amount: parsedAmount,
+      p_paid_on: paidOn,
+      p_note: note,
+      p_recorded_by: req.user.id,
+    });
+    if (!isMissingRpc(rpcRes.error)) {
+      if (rpcRes.error) throw rpcRes.error;
+      const out = rpcRes.data;
+      if (!out?.ok) {
+        if (out?.error === 'nothing_due') return fail(res, 400, 'Nothing to settle');
+        if (out?.error === 'invalid_amount') return fail(res, 400, 'المبلغ لازم يكون أكبر من صفر');
+        if (out?.error === 'amount_too_high') return fail(res, 400, `المبلغ أكبر من المطلوب سداده (${out.due})`);
+        return fail(res, 400, out?.error || 'Could not settle payment');
+      }
+      return res.json({
+        ok: true,
+        settled: out.settled,
+        amount: Number(out.amount),
+        remaining: Number(out.remaining),
+        payment: out.payment,
+      });
+    }
+  }
+
   const before = (await accountBooks()).get(g);
   if (!before || !(before.due > 0)) return fail(res, 400, 'Nothing to settle');
-  const raw = req.body?.amount;
-  const amount = raw === undefined || raw === null || raw === '' ? before.due : round2(raw);
+  const amount = hasAmount ? parsedAmount : before.due;
   if (!Number.isFinite(amount) || amount <= 0) return fail(res, 400, 'المبلغ لازم يكون أكبر من صفر');
   if (amount > before.due + 0.001) return fail(res, 400, `المبلغ أكبر من المطلوب سداده (${before.due})`);
 

@@ -20,11 +20,19 @@ const shown = (list, day) => (!day ? list : list.filter((o) => ymd(new Date(o.st
 
 function Requests({ say, onChanged, onOpen, version }) {
   const [status, setStatus] = useState('active'), [list, setList] = useState(null), [day, setDay] = useState(''), [editing, setEditing] = useState(null);
+  const [confirmCancel, setConfirmCancel] = useState(null), [busy, setBusy] = useState(false);
   const load = () => { setList(null); api('/admin/requests', { params: { status } }).then((r) => setList(r.requests)).catch((e) => say(e.message, 'warn')); };
   useEffect(load, [status, version]);
   const act = async (o, next, msg) => {
-    try { await api(`/requests/${o.id}/status`, { method: 'PATCH', body: { status: next } }); say(msg); load(); onChanged(); }
-    catch (e) { say(e.data?.conflicts?.length ? T('فيه أدوات مش متاحة للوقت ده', 'Some items are not free at that time') : e.message, 'warn'); }
+    try { await api(`/requests/${o.id}/status`, { method: 'PATCH', body: { status: next } }); say(msg); load(); onChanged(); return true; }
+    catch (e) { say(e.data?.conflicts?.length ? T('فيه أدوات مش متاحة للوقت ده', 'Some items are not free at that time') : e.message, 'warn'); return false; }
+  };
+  const doCancel = async () => {
+    if (!confirmCancel) return;
+    setBusy(true);
+    const ok = await act(confirmCancel, 'cancelled', T('اتلغى الطلب', 'Request cancelled'));
+    setBusy(false);
+    if (ok) setConfirmCancel(null);
   };
   return <>
     <div className="flex gap-2 mb-4 overflow-x-auto">{STATUS_TABS.map(([k, ar, en]) =>
@@ -39,8 +47,15 @@ function Requests({ say, onChanged, onOpen, version }) {
           onSaved={(r) => { setList((l) => l.map((x) => (x.id === o.id ? r : x))); setEditing(null); say(T('اتعدّل الطلب', 'Request updated')); onChanged(); }} /></div>}
         {editing !== o.id && o.status === 'approved' && <Btn icon={PackageCheck} onClick={() => act(o, 'prepared', T('الطلب اتجهز', 'Marked prepared'))}>{T('اتجهز / اتسلم', 'Prepared')}</Btn>}
         {editing !== o.id && ['approved', 'prepared'].includes(o.status) && <Btn kind="ok" icon={RotateCcw} onClick={() => act(o, 'completed', T('اترجعت ورجعت للمخزن', 'Returned and restocked'))}>{T('اترجعت', 'Returned')}</Btn>}
-        {editing !== o.id && ['approved', 'prepared'].includes(o.status) && <Btn kind="ghost" icon={XCircle} className="!text-bad" onClick={() => act(o, 'cancelled', T('اتلغى الطلب', 'Request cancelled'))}>{T('إلغاء', 'Cancel')}</Btn>}
+        {editing !== o.id && ['approved', 'prepared'].includes(o.status) && <Btn kind="ghost" icon={XCircle} className="!text-bad" onClick={() => setConfirmCancel(o)}>{T('إلغاء', 'Cancel')}</Btn>}
       </OrderCard>)}</div> : <p className="text-muted">{T('مفيش طلبات هنا.', 'Nothing here.')}</p>}
+    {confirmCancel && <Modal title={T('تأكيد إلغاء الطلب', 'Confirm cancellation')} onClose={() => !busy && setConfirmCancel(null)}>
+      <p className="text-lg mb-5">{T('متأكد إنك عايز تلغي الطلب ده؟ الأدوات هترجع للمتاح.', 'Are you sure you want to cancel this request? The items will be released.')}</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Btn kind="danger" icon={XCircle} disabled={busy} onClick={doCancel}>{busy ? T('لحظة…', 'One moment…') : T('أيوه، الغي الطلب', 'Yes, cancel')}</Btn>
+        <Btn kind="soft" disabled={busy} onClick={() => setConfirmCancel(null)}>{T('لأ، رجوع', 'No, keep it')}</Btn>
+      </div>
+    </Modal>}
   </>;
 }
 

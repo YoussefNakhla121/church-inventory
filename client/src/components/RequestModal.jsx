@@ -83,26 +83,37 @@ function ConditionReports({ o, say }) {
 /** Request details: items, times, status, conflict details, actions and the comment thread. */
 export default function RequestModal({ o: initial, me, say, onClose, onChanged, startEditing = false }) {
   const [o, setO] = useState(initial), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [editing, setEditing] = useState(startEditing);
+  const [confirmCancel, setConfirmCancel] = useState(null);
   const role = uiRole(me), admin = role === 'admin', price = role === 'coord' || admin;
   const refresh = () => api(`/requests/${o.id}/view`).then((r) => setO(r.request)).catch(() => {});
   const status = async (next, msg) => {
     setBusy(true); setErr('');
-    try { await api(`/requests/${o.id}/status`, { method: 'PATCH', body: { status: next } }); say(msg); await refresh(); onChanged(); }
+    try { await api(`/requests/${o.id}/status`, { method: 'PATCH', body: { status: next } }); say(msg); await refresh(); onChanged(); setConfirmCancel(null); }
     catch (e) {
       const c = e.data?.conflicts;
       setErr(c?.length ? T('مينفعش: ', 'Not possible: ') + c.map((x) => `${x.item_name} (${T('المتاح', 'free')} ${x.available_in_window})`).join('، ') : e.message);
+      setConfirmCancel(null);
     }
     setBusy(false);
   };
   const cancelMine = async () => {
     setBusy(true); setErr('');
-    try { await api(`/requests/${o.id}/cancel`, { method: 'PATCH' }); say(T('اتلغى الطلب ورجعت الأدوات للمتاح', 'Request cancelled')); await refresh(); onChanged(); }
-    catch (e) { setErr(e.message); }
+    try { await api(`/requests/${o.id}/cancel`, { method: 'PATCH' }); say(T('اتلغى الطلب ورجعت الأدوات للمتاح', 'Request cancelled')); await refresh(); onChanged(); setConfirmCancel(null); }
+    catch (e) { setErr(e.message); setConfirmCancel(null); }
     setBusy(false);
   };
   const mine = o.user?.id === me.id;
   // the requester can change their own order until it is prepared or over; A/V servants can also fix it afterwards (billing)
   const canEdit = admin ? ['approved', 'prepared', 'completed'].includes(o.status) : mine && o.status === 'approved' && new Date(o.end) > new Date();
+  if (confirmCancel) return (
+    <Modal title={T('تأكيد إلغاء الطلب', 'Confirm cancellation')} onClose={() => !busy && setConfirmCancel(null)}>
+      <p className="text-lg mb-5">{T('متأكد إنك عايز تلغي الطلب ده؟ الأدوات هترجع للمتاح.', 'Are you sure you want to cancel this request? The items will be released.')}</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Btn kind="danger" icon={XCircle} disabled={busy} onClick={() => (confirmCancel === 'admin' ? status('cancelled', T('اتلغى الطلب', 'Request cancelled')) : cancelMine())}>{busy ? T('لحظة…', 'One moment…') : T('أيوه، الغي الطلب', 'Yes, cancel')}</Btn>
+        <Btn kind="soft" disabled={busy} onClick={() => setConfirmCancel(null)}>{T('لأ، رجوع', 'No, keep it')}</Btn>
+      </div>
+    </Modal>
+  );
   return (
     <Modal wide title={T('تفاصيل الطلب', 'Request details')} onClose={onClose}>
       {editing
@@ -122,15 +133,20 @@ export default function RequestModal({ o: initial, me, say, onClose, onChanged, 
         {canEdit && !editing && <Btn kind="gold" icon={Pencil} disabled={busy} onClick={() => setEditing(true)}>{admin ? T('تعديل الطلب والحساب', 'Edit request & account') : T('تعديل الطلب', 'Edit request')}</Btn>}
         {admin && o.status === 'approved' && <Btn icon={PackageCheck} disabled={busy} onClick={() => status('prepared', T('الطلب اتجهز', 'Marked prepared'))}>{T('اتجهز / اتسلم', 'Mark prepared / handed over')}</Btn>}
         {admin && ['approved', 'prepared'].includes(o.status) && <Btn kind="ok" icon={RotateCcw} disabled={busy} onClick={() => status('completed', T('اترجعت ورجعت للمخزن', 'Returned and restocked'))}>{T('اترجعت (رجّعها للمخزن)', 'Mark returned (restock)')}</Btn>}
-        {admin && ['approved', 'prepared'].includes(o.status) && <Btn kind="ghost" icon={XCircle} className="!text-bad" disabled={busy} onClick={() => status('cancelled', T('اتلغى الطلب', 'Request cancelled'))}>{T('إلغاء', 'Cancel')}</Btn>}
+        {admin && ['approved', 'prepared'].includes(o.status) && <Btn kind="ghost" icon={XCircle} className="!text-bad" disabled={busy} onClick={() => setConfirmCancel('admin')}>{T('إلغاء', 'Cancel')}</Btn>}
         {admin && <label className="inline-flex items-center gap-2 ms-auto">
           <span className="text-[14px] text-muted font-bold">{T('غيّر الحالة:', 'Set status:')}</span>
           <select className={inputCls + ' !min-h-[48px] !w-auto'} value={o.status} disabled={busy}
-            onChange={(e) => e.target.value !== o.status && status(e.target.value, T('اتغيرت الحالة', 'Status changed'))}>
+            onChange={(e) => {
+              const next = e.target.value;
+              if (next === o.status) return;
+              if (next === 'cancelled') return setConfirmCancel('admin');
+              status(next, T('اتغيرت الحالة', 'Status changed'));
+            }}>
             {['approved', 'prepared', 'completed', 'cancelled', 'rejected'].map((k) => <option key={k} value={k}>{statusLabel(k)}</option>)}
           </select>
         </label>}
-        {!admin && mine && o.status === 'approved' && <Btn kind="ghost" icon={XCircle} className="!text-bad" disabled={busy} onClick={cancelMine}>{T('إلغاء الطلب', 'Cancel request')}</Btn>}
+        {!admin && mine && o.status === 'approved' && <Btn kind="ghost" icon={XCircle} className="!text-bad" disabled={busy} onClick={() => setConfirmCancel('mine')}>{T('إلغاء الطلب', 'Cancel request')}</Btn>}
       </div>
       {!admin && o.status === 'prepared' && <p className="mt-2 text-muted text-[15px]">{T('الطلب اتجهز، ولو محتاج تلغيه كلّم خدام وسائل الإيضاح.', 'Already prepared — to cancel, contact the A/V servants.')}</p>}
       {admin && o.status === 'completed' && <ConditionReports o={o} say={say} />}
