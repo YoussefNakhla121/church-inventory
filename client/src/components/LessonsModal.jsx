@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Search, AlertTriangle, BookOpen } from 'lucide-react';
 import { T } from '../lib/i18n.js';
-import { norm } from '../lib/text.js';
+import { norm, hasText } from '../lib/text.js';
 import { itemName } from '../lib/format.js';
 import { Modal, inputCls } from './ui.jsx';
 
@@ -16,7 +16,7 @@ export default function LessonsModal({ it, initialQuery = '', onClose }) {
   const [q, setQ] = useState(initialQuery), [part, setPart] = useState('all');
   const all = it.lessons || [];
   const hasParts = all.some((l) => l.testament);
-  const shown = useMemo(() => all.filter((l) => (part === 'all' || l.testament === part) && (!q || lessonText(l).includes(norm(q)))), [all, q, part]);
+  const shown = useMemo(() => all.filter((l) => (part === 'all' || l.testament === part) && hasText(lessonText(l), q)), [all, q, part]);
   const tabs = [['all', T('الكل', 'All')], ['old', T('العهد القديم', 'Old Testament')], ['new', T('العهد الجديد', 'New Testament')]];
   return (
     <Modal wide title={T('دروس: ', 'Lessons: ') + itemName(it)} onClose={onClose}>

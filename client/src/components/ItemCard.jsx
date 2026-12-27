@@ -53,7 +53,7 @@ export default function ItemCard({ it, role, inCart, windowNow, lessonHit, query
           <p className="text-[13px] leading-tight flex flex-wrap items-center gap-x-2 gap-y-0.5">
             {it.category && <span className="text-muted">{it.category}</span>}
             {inactive ? <b className="text-ink">{T('محذوفة (مخفية)', 'Deleted (hidden)')}</b>
-              : <b className={locked ? 'text-bad' : 'text-ok'}>{locked ? T('مقفول', 'Locked') : T(`متاح ${it.available} من ${it.total_quantity}`, `${it.available} of ${it.total_quantity} free`)}</b>}
+              : <b className={locked ? 'text-bad' : 'text-ok'}>{locked ? T('غير متاح', 'Unavailable') : T(`متاح ${it.available} من ${it.total_quantity}`, `${it.available} of ${it.total_quantity} free`)}</b>}
             {showPrice && <b className="text-ok">{money(it.price)}{T(' / ساعة', ' / hr')}</b>}
           </p>
           {lessonHit && <p className="rounded-lg bg-brand-50 border border-brand-100 text-brand-700 text-[13px] font-bold px-2 py-0.5 truncate">{T('فيه درس: ', 'Lesson: ')}<bdi>{lessonHit}</bdi></p>}
@@ -92,7 +92,7 @@ export default function ItemCard({ it, role, inCart, windowNow, lessonHit, query
         {lessonHit && <p className="rounded-xl bg-brand-50 border border-brand-100 text-brand-700 text-[14px] font-bold px-3 py-1.5">{T('فيه درس: ', 'Lesson: ')}<bdi>{lessonHit}</bdi></p>}
         <div className="mt-1 space-y-2">
           <Row label={windowNow ? T('المتاح دلوقتي', 'Available now') : T('المتاح في الوقت ده', 'Free at that time')}>
-            <span className={locked ? 'text-bad' : 'text-ok'}>{locked ? T('مقفول', 'Locked') : T(`${it.available} من ${it.total_quantity}`, `${it.available} of ${it.total_quantity}`)}</span></Row>
+            <span className={locked ? 'text-bad' : 'text-ok'}>{locked ? T('غير متاح', 'Unavailable') : T(`${it.available} من ${it.total_quantity}`, `${it.available} of ${it.total_quantity}`)}</span></Row>
           {showPrice && <Row label={T('سعر الساعة للقطعة', 'Price per hour / unit')}><span className="text-ok">{money(it.price)}</span></Row>}
           {showPrice && <p className="text-[13px] text-muted -mt-1 px-1">{T(`أقصى سعر في اليوم: ${money(it.price * 2)} (ساعتين)`, `Max per day: ${money(it.price * 2)} (2 hours)`)}</p>}
         </div>

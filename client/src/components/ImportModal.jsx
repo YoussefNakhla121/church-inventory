@@ -5,7 +5,7 @@ import { api } from '../lib/api.js';
 import { money } from '../lib/format.js';
 import { compressToDataUrl } from '../lib/image.js';
 import { downloadTemplate, readSheet, TEMPLATE_HEAD } from '../lib/excel.js';
-import { norm, toEn } from '../lib/text.js';
+import { norm, dupKey, toEn } from '../lib/text.js';
 import { Modal, Btn, ErrorText } from './ui.jsx';
 
 const base = (n) => norm(String(n).trim().replace(/\.[a-z0-9]+$/i, ''));
@@ -30,11 +30,11 @@ export default function ImportModal({ onClose, onDone }) {
     if (!raw) return null;
     const inFile = new Map();
     return raw.filter((r) => r && String(r[0] || '').trim()).map((r, k) => {
-      const name = String(r[0]).trim(), n = norm(name);
+      const name = String(r[0]).trim(), n = norm(name), dk = dupKey(name);
       let st = 'new', why = '';
-      if (existing.get(n)) { st = 'dup'; why = T(`موجودة بالفعل باسم «${existing.get(n)}»`, `Already exists as “${existing.get(n)}”`); }
-      else if (inFile.has(n)) { st = 'dup'; why = T(`مكررة داخل الملف (نفس صف ${inFile.get(n)})`, `Duplicate inside the file (same as row ${inFile.get(n)})`); }
-      else inFile.set(n, k + 2);
+      if (existing.get(dk)) { st = 'dup'; why = T(`موجودة بالفعل باسم «${existing.get(dk)}»`, `Already exists as “${existing.get(dk)}”`); }
+      else if (inFile.has(dk)) { st = 'dup'; why = T(`مكررة داخل الملف (نفس صف ${inFile.get(dk)})`, `Duplicate inside the file (same as row ${inFile.get(dk)})`); }
+      else inFile.set(dk, k + 2);
       const want = String(r[4] || '').split(/[,،;؛]/).map(base).filter(Boolean);
       const files = want.length ? want.map((w) => photos.get(w)).filter(Boolean) : (photos.get(n) ? [photos.get(n)] : []);
       return { row: k + 2, name, category: String(r[1] || '').trim(), qty: Math.max(1, parseInt(r[2], 10) || 1), price: Math.max(0, Number(r[3]) || 0), description: String(r[5] || '').trim(), st, why, want, files };
@@ -48,7 +48,7 @@ export default function ImportModal({ onClose, onDone }) {
       const names = data.map((r) => String(r?.[0] || '').trim()).filter(Boolean);
       if (!names.length) throw new Error(T('الملف فاضي أو مش بنفس ترتيب الأعمدة', 'The file is empty or columns are in a different order'));
       const r = await api('/admin/import/check', { method: 'POST', body: { names } });
-      setExisting(new Map(r.results.filter((x) => x.existing).map((x) => [norm(x.name), x.existing])));
+      setExisting(new Map(r.results.filter((x) => x.existing).map((x) => [dupKey(x.name), x.existing])));
       setRaw(data); setFname(file.name);
     } catch (e) { setErr(e.message || T('مقدرناش نقرا الملف. تأكد إنه Excel أو CSV.', 'Could not read the file.')); }
     setBusy('');

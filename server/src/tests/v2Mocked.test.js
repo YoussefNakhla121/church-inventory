@@ -100,6 +100,13 @@ describe('v2 admin items', () => {
     expect(res.body.code).toBe('DUPLICATE');
   });
 
+  it('also treats a name written with different spacing as the same item (لاب توب = لابتوب)', async () => {
+    mockTables(supabase, { items: ok([{ id: 'x', name: 'لاب توب' }]) });
+    const res = await request(app).post('/api/admin/items').set(authHeader('manager')).send({ name_ar: 'لابتوب', total_quantity: 1 });
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('DUPLICATE');
+  });
+
   it('is for managers only', async () => {
     const res = await request(app).post('/api/admin/items').set(authHeader('requester')).send({ name_ar: 'x', total_quantity: 1 });
     expect(res.status).toBe(403);

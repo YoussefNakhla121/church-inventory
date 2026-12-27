@@ -18,7 +18,7 @@ const auth = require('../middleware/auth');
 const requireManager = require('../middleware/requireManager');
 const { uploadToStorage, photoUrl, removeFromStorage } = require('../utils/storage');
 const { invalidateItems, invalidateAvailability } = require('../utils/cacheKeys');
-const { norm, toEn } = require('../utils/text');
+const { norm, dupKey, toEn } = require('../utils/text');
 const { schema, MIGRATION_MESSAGE } = require('../utils/schema');
 const { statementWorkbook, paymentsWorkbook } = require('../utils/statement');
 const { billableHours } = require('../utils/pricing');
@@ -641,7 +641,7 @@ const activeNames = async (exceptId) => {
   let q = supabase.from('items').select('id, name').eq('is_active', true);
   if (exceptId) q = q.neq('id', exceptId);
   const rows = must(await q) || [];
-  return new Map(rows.map((r) => [norm(r.name), r.name]));
+  return new Map(rows.map((r) => [dupKey(r.name), r.name]));
 };
 
 /** Validates the v2 item body and maps it onto the original columns. */
@@ -689,7 +689,7 @@ admin.post('/items', ah(async (req, res) => {
   const cols = itemColumns(req.body || {});
   if (!(await checkItemColumns(res, cols))) return;
   const existing = await activeNames();
-  if (existing.has(norm(cols.name))) return fail(res, 409, `الأداة دي موجودة بالفعل باسم «${existing.get(norm(cols.name))}»`, { code: 'DUPLICATE' });
+  if (existing.has(dupKey(cols.name))) return fail(res, 409, `الأداة دي موجودة بالفعل باسم «${existing.get(dupKey(cols.name))}»`, { code: 'DUPLICATE' });
   const row = must(await supabase.from('items').insert({ ...cols, is_active: true }).select().single());
   await Promise.all([invalidateItems(), invalidateAvailability()]);
   res.status(201).json({ item: shapeItem(row, { role: 'manager' }) });
@@ -702,7 +702,7 @@ admin.patch('/items/:id', ah(async (req, res) => {
   if (!current) return fail(res, 404, 'Item not found');
   if (cols.name) {
     const existing = await activeNames(req.params.id);
-    if (existing.has(norm(cols.name))) return fail(res, 409, `فيه أداة تانية بنفس الاسم «${existing.get(norm(cols.name))}»`, { code: 'DUPLICATE' });
+    if (existing.has(dupKey(cols.name))) return fail(res, 409, `فيه أداة تانية بنفس الاسم «${existing.get(dupKey(cols.name))}»`, { code: 'DUPLICATE' });
   }
   if (cols.total_quantity !== undefined) {
     const now = new Date();
@@ -725,7 +725,7 @@ admin.patch('/items/:id', ah(async (req, res) => {
 admin.post('/import/check', ah(async (req, res) => {
   const names = (Array.isArray(req.body?.names) ? req.body.names : []).map(String);
   const existing = await activeNames();
-  res.json({ results: names.map((n) => ({ name: n, existing: existing.get(norm(n)) || null })) });
+  res.json({ results: names.map((n) => ({ name: n, existing: existing.get(dupKey(n)) || null })) });
 }));
 
 // Excel import, step 2: insert, re-checking duplicates on the server.
@@ -739,7 +739,7 @@ admin.post('/import', ah(async (req, res) => {
     const sc = await schema();
     if (!sc.nameEn) delete cols.name_en;
     if (!sc.morePhotos) delete cols.more_photos;
-    const n = norm(cols.name);
+    const n = dupKey(cols.name);
     if (seen.has(n)) { skipped.push({ name: cols.name, reason: `موجودة بالفعل باسم «${seen.get(n)}»` }); continue; }
     seen.set(n, cols.name);
     toInsert.push({ ...cols, is_active: true });

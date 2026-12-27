@@ -3,7 +3,7 @@ import { Minus, Plus, Trash2, Check, Search, Calendar as CalIcon } from 'lucide-
 import { T } from '../lib/i18n.js';
 import { api } from '../lib/api.js';
 import { itemName, groupLabel, ymd, atTime, minutesOf, fmtTime, fmtDur, durMin, addDays } from '../lib/format.js';
-import { norm, TIME_MIN, TIME_MAX, TIME_STEP, MAX_DAYS_AHEAD } from '../lib/text.js';
+import { hasText, TIME_MIN, TIME_MAX, TIME_STEP, MAX_DAYS_AHEAD } from '../lib/text.js';
 import { PLACEHOLDER } from '../lib/placeholder.js';
 import { Btn, ErrorText, Spinner, inputCls } from './ui.jsx';
 
@@ -62,7 +62,7 @@ export default function EditOrder({ o, admin, onCancel, onSaved }) {
   const remove = (id) => setRows((rs) => rs.filter((r) => r.id !== id));
   const add = (it) => setRows((rs) => [...rs, { id: it.id, name_ar: it.name_ar, name_en: it.name_en, image: it.images?.[0], quantity: 1, ideas: o.hours ?? 1, ideas0: o.hours ?? 1 }]);
   const addable = (catalog || []).filter((c) => !rows.some((r) => r.id === c.id) && (!holds || c.available > 0) && c.is_active !== false
-    && (!q.trim() || norm(c.name_ar + ' ' + (c.name_en || '')).includes(norm(q))));
+    && hasText(c.name_ar + ' ' + (c.name_en || ''), q));
 
   const changed = rows.length !== o.items.length || rows.some((r) => mine[r.id] !== r.quantity || (admin && r.ideas !== r.ideas0)) || (admin && account !== (o.ministry || '')) || timeChanged;
   const save = async () => {

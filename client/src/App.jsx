@@ -16,6 +16,7 @@ import HistoryModal from './components/HistoryModal.jsx';
 import ItemForm from './components/ItemForm.jsx';
 import ImportModal from './components/ImportModal.jsx';
 import { Modal, Btn, Toast, Spinner } from './components/ui.jsx';
+import { listenHistory, pushPage } from './lib/history.js';
 
 const VIEWS = ['catalog', 'mine', 'ledger', 'admin', 'contact', 'profile'];
 const viewFromHash = () => { const h = location.hash.slice(1); return VIEWS.includes(h) ? h : 'catalog'; };
@@ -33,8 +34,9 @@ export default function App() {
   const role = uiRole(user);
 
   useEffect(() => { document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'; }, [lang]);
-  const setView = (v) => { setViewState(v); history.replaceState(null, '', v === 'catalog' ? location.pathname : '#' + v); window.scrollTo(0, 0); };
-  useEffect(() => { const f = () => setViewState(viewFromHash()); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
+  // every page is a history entry, so the phone's Back button goes to the previous page (dialogs close first, see lib/history.js)
+  const setView = (v) => { if (v !== viewFromHash()) pushPage(v === 'catalog' ? location.pathname : '#' + v); setViewState(v); window.scrollTo(0, 0); };
+  useEffect(() => { const sync = () => setViewState(viewFromHash()); addEventListener('hashchange', sync); const off = listenHistory(sync); return () => { removeEventListener('hashchange', sync); off(); }; }, []);
   const setCart = (c) => { setCartState(c); try { localStorage.setItem(CART_KEY, JSON.stringify(c)); } catch { /* ignore */ } };
 
   const say = useCallback((m, k = 'ok') => { setToast({ m, k }); clearTimeout(tRef.current); tRef.current = setTimeout(() => setToast(null), 3500); }, []);

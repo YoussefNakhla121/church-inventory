@@ -14,6 +14,9 @@ const norm = (s) =>
     .trim()
     .toLowerCase();
 
+/** Same normalisation with the spaces removed too: «لاب توب» and «لابتوب» are the same name. */
+const dupKey = (s) => norm(s).replace(/\s+/g, '');
+
 // Arabic → English glossary. Type: 0 noun, 1 adjective, 3 number/unit, 4 trailing phrase.
 // Multi-word entries come first. Add words here to improve automatic English names.
 const GLOSS = [
@@ -82,4 +85,4 @@ const toEn = (ar) => {
   return r || String(ar || '').trim();
 };
 
-module.exports = { norm, GLOSS, toEn };
+module.exports = { norm, dupKey, GLOSS, toEn };

@@ -185,7 +185,7 @@ export default function BookingModal({ cart, setCart, items, user, gradegroups, 
               ? T(`أكتر من يوم: كل يوم بسعر ساعتين (${est.numDays} أيام = ${est.hours} ساعة)`, `Several days: each day costs 2 hours (${est.numDays} days = ${est.hours} h)`)
               : est.capped ? T('أكتر من ساعتين في نفس اليوم: بيتحسب سعر ساعتين بس', 'Over 2 hours in one day: charged as 2 hours')
               : T(`سعر الساعة × ${est.hours} ساعة`, `Hourly price × ${est.hours} h`)}</p>}
-            <p className="text-[14px] text-muted">{T('الأداة بتفضل مقفولة 30 دقيقة بعد ميعاد الرجوع علشان ترجع وتتجهز للطلب اللي بعده.', 'Each item stays locked for 30 minutes after the return time so it can come back and be checked.')}</p>
+            <p className="text-[14px] text-muted">{T('الأداة بتفضل غير متاحة 30 دقيقة بعد ميعاد الرجوع علشان ترجع وتتجهز للطلب اللي بعده.', 'Each item stays unavailable for 30 minutes after the return time so it can come back and be checked.')}</p>
             {role === 'coord' && <p className="text-[14px] text-muted">{T('هيتسجل في تاب «حساب الخدمة»', 'Will appear in the “Ministry account” tab')}</p>}
           </div>
 
