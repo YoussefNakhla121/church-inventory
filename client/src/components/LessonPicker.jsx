@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Search, Check, ChevronDown, BookOpen, AlertTriangle } from 'lucide-react';
 import { T } from '../lib/i18n.js';
-import { norm } from '../lib/text.js';
+import { hasText } from '../lib/text.js';
 import { lessonText } from './LessonsModal.jsx';
 import { inputCls } from './ui.jsx';
 
@@ -11,7 +11,7 @@ export default function LessonPicker({ it, selected, onChange }) {
   const all = it.lessons || [];
   const hasParts = all.some((l) => l.testament);
   const chosen = all.filter((l) => selected.includes(l.id));
-  const shown = useMemo(() => all.filter((l) => (part === 'all' || l.testament === part) && (!q || lessonText(l).includes(norm(q)))), [all, q, part]);
+  const shown = useMemo(() => all.filter((l) => (part === 'all' || l.testament === part) && hasText(lessonText(l), q)), [all, q, part]);
   const toggle = (id) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
   const tabs = [['all', T('الكل', 'All')], ['old', T('قديم', 'Old')], ['new', T('جديد', 'New')]];
   return (

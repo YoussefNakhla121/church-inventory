@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, CalendarClock, X, Check, PackagePlus } from 'lucide-react';
 import { T } from '../lib/i18n.js';
-import { norm, TIME_MIN, TIME_MAX, TIME_STEP } from '../lib/text.js';
+import { hasText, TIME_MIN, TIME_MAX, TIME_STEP } from '../lib/text.js';
+import { useBackLayer } from '../lib/history.js';
 import { ymd, addDays, atTime, fmtDate, fmtTime } from '../lib/format.js';
 import ItemCard from '../components/ItemCard.jsx';
 import { lessonText } from '../components/LessonsModal.jsx';
@@ -13,6 +14,7 @@ const TIMES = []; for (let m = TIME_MIN; m <= TIME_MAX; m += TIME_STEP) TIMES.pu
 /** "Free at a certain time?" — shows availability for a chosen window instead of right now. */
 function WindowPicker({ win, onApply, onClear }) {
   const [open, setOpen] = useState(false);
+  useBackLayer(open, () => setOpen(false));
   const [date, setDate] = useState(ymd(addDays(1))), [from, setFrom] = useState(10 * 60), [to, setTo] = useState(12 * 60);
   if (!open) return (
     <div className="flex flex-wrap items-center gap-2">
@@ -61,17 +63,29 @@ export default function Catalog({ items, categories, role, cart, win, onWindow, 
   const inCart = useMemo(() => new Set((cart || []).map((c) => c.id)), [cart]);
   // The search also looks inside an item's lessons: the card then says which lesson matched.
   const found = useMemo(() => {
-    const k = norm(q), out = [];
+    const k = q.trim(), out = [];
     for (const it of items || []) {
       if (it.is_active === false || !(cat === 'all' || it.category === cat) || (onlyAvail && !(it.available > 0))) continue;
       if (!k) { out.push({ it }); continue; }
-      if (norm(`${it.name_ar} ${it.name_en} ${it.category} ${it.description || ''}`).includes(k)) { out.push({ it }); continue; }
-      const hit = (it.lessons || []).find((l) => lessonText(l).includes(k));
+      if (hasText(`${it.name_ar} ${it.name_en} ${it.category} ${it.description || ''}`, k)) { out.push({ it }); continue; }
+      const hit = (it.lessons || []).find((l) => hasText(lessonText(l), k));
       if (hit) out.push({ it, hit: hit.title });
     }
     return out;
   }, [items, q, cat, onlyAvail]);
   const shown = found;
+  // Back button: first clears the search, then leaves the page
+  useBackLayer(q !== '', () => setQ(''));
+  // endless list: the next batch loads by itself when the end of the list comes into view
+  const more = useRef(null);
+  const canMore = shown.length > limit;
+  useEffect(() => {
+    const el = more.current;
+    if (!el || !canMore || typeof IntersectionObserver === 'undefined') return undefined;
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) setLimit((l) => l + 48); }, { rootMargin: '600px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [canMore, limit]);
   return (
     <section className="max-w-[1240px] mx-auto px-4 pb-5 md:py-5">
       <div className="flex flex-col sm:flex-row gap-2.5 md:gap-3 pt-2.5 md:pt-0 mb-2.5 md:mb-3">
@@ -99,7 +113,7 @@ export default function Catalog({ items, categories, role, cart, win, onWindow, 
           {shown.slice(0, limit).map(({ it, hit }) => <ItemCard key={it.id} it={it} lessonHit={hit} query={q} role={role} inCart={inCart.has(it.id)} windowNow={!win}
             onOrder={onOrder} onEdit={onEdit} onDelete={onDelete} onRestore={onRestore} onHistory={onHistory} />)}
         </div>
-        {shown.length > limit && <div className="text-center mt-6"><button onClick={() => setLimit(limit + 48)} className="min-h-[48px] rounded-xl px-6 font-bold bg-white border-2 border-line hover:bg-sand">{T(`عرض أكتر (${shown.length - limit} كمان)`, `Show more (${shown.length - limit} more)`)}</button></div>}
+        {canMore && <div ref={more} className="text-center mt-6"><button onClick={() => setLimit(limit + 48)} className="min-h-[48px] rounded-xl px-6 font-bold bg-white border-2 border-line hover:bg-sand">{T(`عرض أكتر (${shown.length - limit} كمان)`, `Show more (${shown.length - limit} more)`)}</button></div>}
         {role !== 'guest' && <MissingTool onContact={onContact} />}
       </> : <div className="text-center py-16 text-muted"><Search size={40} className="mx-auto mb-2" /><p className="text-lg font-bold mb-5">{T('مفيش نتايج', 'No results')}</p>{role !== 'guest' && <div className="max-w-xl mx-auto text-start"><MissingTool strong onContact={onContact} query={q} /></div>}</div>}
     </section>

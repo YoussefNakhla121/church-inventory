@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { X, Check, Lock, AlertCircle } from 'lucide-react';
 import { T } from '../lib/i18n.js';
+import { useBackLayer } from '../lib/history.js';
 
 export const inputCls = 'w-full rounded-xl border-2 border-line bg-white px-4 min-h-[52px] text-[17px] focus:border-brand outline-none';
 
@@ -18,6 +19,7 @@ export function Btn({ kind = 'primary', icon: Icon, children, className = '', ..
 }
 
 export function Modal({ title, onClose, children, wide }) {
+  useBackLayer(true, onClose);
   useEffect(() => {
     const f = (e) => e.key === 'Escape' && onClose();
     addEventListener('keydown', f);
@@ -53,7 +55,7 @@ export const Row = ({ label, children }) => (
 
 export const Badge = ({ it }) => (it.available > 0
   ? <span className="inline-flex items-center gap-1.5 rounded-full bg-ok text-white px-3 py-1 text-[14px] font-bold shadow"><Check size={15} />{T(`متاح (متبقي ${it.available})`, `Available (${it.available} left)`)}</span>
-  : <span className="inline-flex items-center gap-1.5 rounded-full bg-bad text-white px-3 py-1 text-[14px] font-bold shadow"><Lock size={15} />{T('محجوز بالكامل (مقفول)', 'Fully booked (locked)')}</span>);
+  : <span className="inline-flex items-center gap-1.5 rounded-full bg-bad text-white px-3 py-1 text-[14px] font-bold shadow"><Lock size={15} />{T('غير متاح', 'Unavailable')}</span>);
 
 const STATUS = {
   approved: ['bg-brand-50 text-brand-700 border-brand-100', 'اتأكد', 'Confirmed'],

@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { LANG, T } from '../lib/i18n.js';
+import { useBackLayer } from '../lib/history.js';
 
 /** Full-screen photo viewer (tap a photo). Arrow keys, Escape and swipe work too. */
 export default function Lightbox({ imgs, start = 0, alt, onClose }) {
   const [i, setI] = useState(start), [x0, setX0] = useState(null);
   const n = imgs.length;
+  useBackLayer(true, onClose);
   const go = (d) => setI((k) => (k + d + n) % n);
   useEffect(() => {
     const f = (e) => {

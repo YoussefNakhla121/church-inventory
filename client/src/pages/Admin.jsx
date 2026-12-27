@@ -362,7 +362,7 @@ function UsersTable({ me, say, gradegroups }) {
   const shown = !needle ? users : users.filter((u) => {
     const hay = norm([uName(u), u.full_name, u.gmail, u.gradegroup, ...(u.gradegroups || []), groupLabel(u.gradegroup || ''), L(ROLE_LBL[uiRole(u)] || '')].join(' '));
     const ph = String(u.phone || '').replace(/\D/g, '').replace(/^(002|20)/, '').replace(/^0/, '');
-    return needle.split(/\s+/).every((w) => hay.includes(w)) || (digits.length >= 3 && ph.includes(digits));
+    return needle.split(/\s+/).every((w) => hay.includes(w)) || hay.replace(/\s+/g, '').includes(needle.replace(/\s+/g, '')) || (digits.length >= 3 && ph.includes(digits));
   });
   return <>
     <div className="flex flex-wrap items-center gap-2 mb-3">

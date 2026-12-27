@@ -15,6 +15,17 @@ export const norm = (s) =>
     .trim()
     .toLowerCase();
 
+/** Same normalisation with the spaces removed too, to compare names written with different spacing («لاب توب» = «لابتوب»). */
+export const dupKey = (s) => norm(s).replace(/\s+/g, '');
+
+/** Search match: also found when the spaces differ («لاب توب» finds «لابتوب» and the other way round). */
+export const hasText = (hay, needle) => {
+  const k = norm(needle);
+  if (!k) return true;
+  const h = norm(hay);
+  return h.includes(k) || h.replace(/\s+/g, '').includes(k.replace(/\s+/g, ''));
+};
+
 // Arabic → English glossary. Type: 0 noun, 1 adjective, 3 number/unit, 4 trailing phrase.
 // Multi-word entries come first. Add words here to improve automatic English names.
 export const GLOSS = [
